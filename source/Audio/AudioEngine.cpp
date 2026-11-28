@@ -63,7 +63,7 @@ AudioEngine::AudioEngine() {
     }
     keyboardState.addListener(this);
     presetBoundaries.reserve(2);
-    rebuildSynth(devpiano::audio::kDefaultPianoVoiceCount);
+    rebuildSynth();
 }
 
 AudioEngine::~AudioEngine() {
@@ -82,10 +82,7 @@ void AudioEngine::setRecordingEngine(devpiano::recording::RecordingEngine* engin
 }
 
 void AudioEngine::prepareToPlay(int samplesPerBlockExpected, double sampleRate) {
-    const auto requestedVoiceCount = pendingPianoVoiceCount.load(std::memory_order_relaxed);
-    if (requestedVoiceCount != activePianoVoiceCount) {
-        rebuildSynth(requestedVoiceCount);
-    }
+    synth.setActiveVoiceLimit(pendingPianoVoiceLimit.load(std::memory_order_relaxed));
     currentSampleRate.store(sampleRate, std::memory_order_relaxed);
     currentBlockSize.store(samplesPerBlockExpected, std::memory_order_relaxed);
     if (recordingEngine != nullptr) {
@@ -185,6 +182,8 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     if (bufferToFill.numSamples == 0) {
         return;
     }
+    // 热切换只在音频块边界发布；不分配、不重启设备。
+    synth.setActiveVoiceLimit(pendingPianoVoiceLimit.load(std::memory_order_relaxed));
     const auto endpoint = devpiano::audio::resolveInstrumentEndpoint(pluginHost);
     if (bufferToFill.numSamples > currentBlockSize.load(std::memory_order_relaxed)
         || bufferToFill.buffer->getNumChannels() > preparedPluginChannels
@@ -508,15 +507,19 @@ void AudioEngine::setPianoVoiceCount(int voiceCount) noexcept {
     if (!devpiano::audio::isSupportedPianoVoiceCount(voiceCount)) {
         return;
     }
-    pendingPianoVoiceCount.store(voiceCount, std::memory_order_relaxed);
+    pendingPianoVoiceLimit.store(voiceCount, std::memory_order_relaxed);
 }
 
 int AudioEngine::getPianoVoiceCount() const noexcept {
-    return pendingPianoVoiceCount.load(std::memory_order_relaxed);
+    return pendingPianoVoiceLimit.load(std::memory_order_relaxed);
 }
 
 int AudioEngine::getActivePianoVoiceCount() const noexcept {
-    return activePianoVoiceCount;
+    return synth.getActiveVoiceLimit();
+}
+
+int AudioEngine::getPianoVoicePoolSize() const noexcept {
+    return synth.getNumVoices();
 }
 
 void AudioEngine::setPianoParameters(float brightness, float hammerHardness, float resonance) {
@@ -620,8 +623,7 @@ void AudioEngine::setBuiltinSynthTone(BuiltinSynthTone tone) {
     pendingParameterMask.fetch_or(toneParameter, std::memory_order_release);
 }
 
-void AudioEngine::rebuildSynth(int voiceCount) {
-    activePianoVoiceCount = devpiano::audio::clampPianoVoiceCount(voiceCount);
+void AudioEngine::rebuildSynth() {
     synth.clearSounds();
     synth.clearVoices();
     sineSynth.clearSounds();
@@ -630,11 +632,12 @@ void AudioEngine::rebuildSynth(int voiceCount) {
     sineSynth.addSound(new SineSynthSound());
     synth.setPedalAcousticsEnabled(true);
     sineSynth.setPedalAcousticsEnabled(false);
-    for (int index = 0; index < activePianoVoiceCount; ++index) {
+    for (int index = 0; index < devpiano::audio::kPianoVoicePoolSize; ++index) {
         auto* voice = new PianoSynthVoice();
         voice->setVoiceIndex(index);
         synth.addVoice(voice);
     }
+    synth.setActiveVoiceLimit(pendingPianoVoiceLimit.load(std::memory_order_relaxed));
     for (int index = 0; index < devpiano::audio::kSineVoiceCount; ++index) {
         sineSynth.addVoice(new SineSynthVoice());
     }

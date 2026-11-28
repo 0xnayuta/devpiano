@@ -1,7 +1,7 @@
 # 内置物理建模钢琴音源功能说明与技术参考
 
 > 用途：说明 devpiano 自主研发、纯 C++ 物理建模钢琴合成器（`PianoSynthVoice`）的完整声学物理系统、算法机理、参数控制、实时性能、分层并发契约与测试验收清单。
-> 行为契约：默认内置发声来源；产品自有发声路径必须保持零堆分配、零锁、全回调零库函数三角。测试桩的已测场景只提供有限证据，不等于无条件证明或第三方路径认证。当前默认 16 复音（可配置 12/16/20/24，24 为高端 opt-in，重开音频设备/应用后生效）；历史 8 复音单核 CPU ≤0.7% 的长期 SLA 目标与具体测量结果分开登记，不将 Debug 结果称为目标认证。项目状态以 [roadmap](../../roadmap/roadmap.md) 为准。
+> 行为契约：默认内置发声来源；产品自有发声路径必须保持零堆分配、零锁、全回调零库函数三角。测试桩的已测场景只提供有限证据，不等于无条件证明或第三方路径认证。当前默认 16 复音（固定 24 槽位池，可热切换 12/16/20/24，24 为高端 opt-in）；历史 8 复音单核 CPU ≤0.7% 的长期 SLA 目标与具体测量结果分开登记，不将 Debug 结果称为目标认证。项目状态以 [roadmap](../../roadmap/roadmap.md) 为准。
 > 更新时机：声学物理模型、DSP 拓扑结构、88 键参数表、音色控制链路或硬实时契约发生变化时。
 
 ---
@@ -29,10 +29,10 @@
 
 1. **零外部采样依赖**：代码由现代 C++ 声学模块（`PianoSynthVoice.h`、`PianoMainString.h`、`PianoMechanicalTransients.h`、`PianoPedalAcoustics.h`、`PianoLidAcoustics.h`、`PianoNoteSetup.h`、`PianoVoiceResonance.h`、`PianoDspMath.h`、`PianoSineLookupTable.h`、`PianoSourceLevels.h`、`Piano88KeyTable.h`、`RoomReverbEngine.h`、`PerspectiveProcessor.h`、`TemperamentEngine.h`）构成，编译后二进制体积极小，彻底摆脱对数百 MB 至数十 GB 外部采样音色库的依赖；
 2. **7 大声学系统建模**：覆盖琴槌（Hammer）、琴弦（String）、琴桥（Bridge）、音板（Soundboard）、琴体（Cabinet）、空气（Air）与空间（Room），沿用增强模态近似，不声称与商业物理建模产品的微观实现一致；
-3. **硬实时保证与性能边界**：Magic Circle 递归振荡器和预计算/有界数学保留逐采样与控制级零库函数三角、产品自有路径零堆分配和零锁。当前默认 16 复音，可配置 12/16/20/24；24 仅 opt-in，建议低端 CPU 或 96 kHz 使用 12/16。历史 8 复音单核 CPU 占用 $\le 0.7\%$ 的长期 SLA 目标保留，具体配置必须单独验证，不能由旧测量或 Debug 单次耗时外推；
+3. **硬实时保证与性能边界**：Magic Circle 递归振荡器和预计算/有界数学保留逐采样与控制级零库函数三角、产品自有路径零堆分配和零锁。当前默认 16 复音，固定 24 槽位池，可热切换 12/16/20/24；24 仅 opt-in，建议低端 CPU 或 96 kHz 使用 12/16。历史 8 复音单核 CPU 占用 $\le 0.7\%$ 的长期 SLA 目标保留，具体配置必须单独验证，不能由旧测量或 Debug 单次耗时外推；
 4. **内置音色切换**：Piano 与 `SineSynthVoice` 共用音频线程拥有的 `BuiltinSynthesiser` 无锁调度，支持切换与基准比对；不依赖 JUCE 基类的默认锁式发声调度。
 
-**可配置复音与实时边界**：`source/Audio/PianoVoiceCount.h` 是钢琴 voice 预算的唯一事实源，默认 16，支持 12/16/20/24；24 仅 opt-in，低端 CPU 或 96 kHz 建议 12/16。该设置是全局引擎资源，不随 Performance Preset 切换；`AudioEngine` 在 `prepareToPlay` 应用 pending 值，UI 变更在重开音频设备/应用后生效。实时路径、离线 WAV 导出与开发期 probe 共用同一 voice 数，避免导出与实时偷声部行为不一致。
+**可配置复音与实时边界**：`source/Audio/PianoVoiceCount.h` 是钢琴 voice 预算的唯一事实源，默认 16，固定 24 槽位池，支持热切换 12/16/20/24；24 仅 opt-in，低端 CPU 或 96 kHz 建议 12/16。该设置是全局引擎资源，不随 Performance Preset 切换；`AudioEngine` 在音频块边界把原子 pending 值发布到 `BuiltinSynthesiser`，不重建 voice、不重启音频设备。`findFreeVoice`/`findVoiceToSteal` 只扫描 `[0, activeVoiceLimit)`；`noteOff`、CC64/66/67、`allNotesOff` 与渲染继续扫描全部 24 槽位，因此降限后已在高温区发声的音符自然衰完，不产生悬挂音。实时路径、离线 WAV 导出与开发期 probe 共用同一 24 槽位池与 active limit。
 
 **音色重建所有权**：`MainComponent::setBuiltinSynthTone()` 复用停设备守卫，先关闭 Editor 并等待已有音频 callback 退出，再调用 `AudioEngine::rebuildSynth()` 和提交活动 voice/roomReverb 参数；启动命令与再次启动的 `--piano` / `--sine` 走同一路径。普通参数 setter 仍只发布原子待提交值，由音频所有者或明确的停机 prepare 窗口消费，不把逐次 Synthesiser 内部锁视为整个重建的并发保护。
 

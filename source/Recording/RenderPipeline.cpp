@@ -200,12 +200,12 @@ void applyAcousticSnapshotToReverbAndGain(devpiano::audio::RoomReverbEngine& roo
 
 void initialiseOfflinePianoSynth(devpiano::audio::BuiltinSynthesiser& pianoSynth,
                                  const devpiano::exporting::WavExportOptions& options, int voiceCount) {
-    voiceCount = devpiano::audio::clampPianoVoiceCount(voiceCount);
+    const auto activeVoiceLimit = std::clamp(voiceCount, 1, devpiano::audio::kPianoVoicePoolSize);
     pianoSynth.clearSounds();
     pianoSynth.clearVoices();
     pianoSynth.addSound(new PianoSynthSound());
     pianoSynth.setPedalAcousticsEnabled(true);
-    for (auto index = 0; index < voiceCount; ++index) {
+    for (auto index = 0; index < devpiano::audio::kPianoVoicePoolSize; ++index) {
         auto* voice = new PianoSynthVoice();
         voice->setVoiceIndex(index);
         voice->setAdsrParameters(options.adsr);
@@ -217,6 +217,7 @@ void initialiseOfflinePianoSynth(devpiano::audio::BuiltinSynthesiser& pianoSynth
         voice->setFeltAgeingAmount(options.feltAgeingAmount);
         pianoSynth.addVoice(voice);
     }
+    pianoSynth.setActiveVoiceLimit(activeVoiceLimit);
     pianoSynth.setCurrentPlaybackSampleRate(options.sampleRate);
     pianoSynth.setPedalNoiseLevel(options.pedalNoiseLevel);
     pianoSynth.setWholeBodyTuning(options.temperament, options.referencePitchA4, options.stretchTuningEnabled);

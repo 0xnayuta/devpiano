@@ -11,6 +11,7 @@ namespace devpiano::audio {
 inline constexpr int kDefaultPianoVoiceCount = 16;
 inline constexpr int kMinPianoVoiceCount = 12;
 inline constexpr int kMaxPianoVoiceCount = 24;
+inline constexpr int kPianoVoicePoolSize = kMaxPianoVoiceCount;
 inline constexpr std::array<int, 4> kSupportedPianoVoiceCounts { 12, 16, 20, 24 };
 
 [[nodiscard]] constexpr bool isSupportedPianoVoiceCount(int count) noexcept {

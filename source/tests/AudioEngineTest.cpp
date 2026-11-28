@@ -4,9 +4,12 @@
 
 #include "Audio/AudioDeviceDiagnostics.h"
 #include "Audio/AudioEngine.h"
+#include "Audio/BuiltinSynthesiser.h"
 #include "Audio/HammerVoicing.h"
 #include "Audio/PianoSynthVoice.h"
+#include "Export/WavExportOptions.h"
 #include "Recording/RecordingEngine.h"
+#include "Recording/RenderPipeline.h"
 
 namespace {
 juce::AudioBuffer<float> makeBlock(int numChannels, int numSamples) {
@@ -1089,3 +1092,162 @@ public:
 };
 
 static AudioEngineHammerVoicingTest audioEngineHammerVoicingTest;
+
+// =============================================================================
+class AudioEnginePolyphonyTest final : public juce::UnitTest {
+public:
+    AudioEnginePolyphonyTest()
+        : juce::UnitTest("AudioEngine: hot-switchable piano polyphony", "DevPiano/Engine") {
+    }
+
+    void runTest() override {
+        beginTest("fixed 24-slot pool hot-switches at block boundaries");
+        {
+            AudioEngine engine;
+            expectEquals(engine.getPianoVoicePoolSize(), 24);
+            engine.prepareToPlay(512, 44100.0);
+            engine.setPianoVoiceCount(12);
+            expectEquals(engine.getPianoVoiceCount(), 12);
+            auto block = makeBlock(2, 512);
+            const juce::AudioSourceChannelInfo info(&block, 0, block.getNumSamples());
+            engine.getNextAudioBlock(info);
+            expectEquals(engine.getActivePianoVoiceCount(), 12);
+
+            engine.setPianoVoiceCount(24);
+            engine.getNextAudioBlock(info);
+            expectEquals(engine.getActivePianoVoiceCount(), 24);
+
+            engine.prepareToPlay(512, 96000.0);
+            expectEquals(engine.getPianoVoicePoolSize(), 24);
+            expectEquals(engine.getActivePianoVoiceCount(), 24);
+        }
+
+        beginTest("new slots receive the latest ADSR after hot expansion");
+        {
+            AudioEngine engine;
+            engine.prepareToPlay(512, 44100.0);
+            exhaustWarmup(engine, 512);
+            engine.setAdsr(0.02f, 0.3f, 0.7f, 0.45f);
+            engine.setPianoVoiceCount(12);
+            auto block = makeBlock(2, 512);
+            const juce::AudioSourceChannelInfo info(&block, 0, block.getNumSamples());
+            engine.getNextAudioBlock(info);
+
+            engine.setPianoVoiceCount(24);
+            engine.getNextAudioBlock(info);
+            auto* voice = dynamic_cast<PianoSynthVoice*>(engine.synth.getVoice(20));
+            expect(voice != nullptr);
+            if (voice != nullptr) {
+                // PianoSynthVoice intentionally clamps attack/decay/sustain;
+                // release is the parameter that proves the latest snapshot reached slot 20.
+                const auto adsr = voice->getAdsrParameters();
+                expectWithinAbsoluteError(adsr.attack, 0.0002f, 1e-5f);
+                expectWithinAbsoluteError(adsr.decay, 0.001f, 1e-5f);
+                expectWithinAbsoluteError(adsr.sustain, 1.0f, 1e-5f);
+                expectWithinAbsoluteError(adsr.release, 0.45f, 1e-5f);
+            }
+        }
+
+        beginTest("24 to 12 natural drain keeps NoteOff identity and releases high slots");
+        {
+            devpiano::audio::BuiltinSynthesiser synth;
+            synth.setCurrentPlaybackSampleRate(48000.0);
+            synth.setPedalAcousticsEnabled(true);
+            synth.addSound(new PianoSynthSound());
+            for (auto index = 0; index < 24; ++index) {
+                auto* voice = new PianoSynthVoice();
+                voice->setVoiceIndex(index);
+                synth.addVoice(voice);
+            }
+
+            synth.setActiveVoiceLimit(24);
+            for (auto note = 48; note <= 71; ++note) {
+                synth.noteOn(1, note, 0.8f);
+            }
+            auto* highVoice = dynamic_cast<PianoSynthVoice*>(synth.getVoice(20));
+            expect(highVoice != nullptr);
+            if (highVoice == nullptr) {
+                return;
+            }
+            const auto highNote = highVoice->getCurrentlyPlayingNote();
+            expect(highVoice->isVoiceActive());
+            expect(highVoice->isKeyDown());
+
+            synth.setActiveVoiceLimit(12);
+            expect(highVoice->isVoiceActive());
+            for (auto note = 60; note <= 71; ++note) {
+                synth.noteOff(1, note, 0.5f, true);
+            }
+            expect(!highVoice->isKeyDown());
+            expectEquals(highVoice->getCurrentlyPlayingNote(), highNote);
+
+            juce::AudioBuffer<float> block(2, 512);
+            for (auto i = 0; i < 400; ++i) {
+                block.clear();
+                synth.renderNextBlock(block, juce::MidiBuffer(), 0, block.getNumSamples());
+            }
+            expect(!highVoice->isVoiceActive(), "high slots must drain naturally after the limit drops");
+
+            synth.noteOn(1, 72, 0.8f);
+            auto activeVoices = 0;
+            for (auto index = 0; index < synth.getNumVoices(); ++index) {
+                if (auto* voice = dynamic_cast<PianoSynthVoice*>(synth.getVoice(index));
+                    voice != nullptr && voice->isVoiceActive()) {
+                    ++activeVoices;
+                }
+            }
+            expect(activeVoices <= 12, "new allocations must stay inside the active limit");
+        }
+
+        beginTest("each active limit caps the number of sounding piano voices");
+        for (const auto limit : { 12, 16, 20, 24 }) {
+            devpiano::audio::BuiltinSynthesiser synth;
+            synth.setCurrentPlaybackSampleRate(48000.0);
+            synth.setPedalAcousticsEnabled(true);
+            synth.addSound(new PianoSynthSound());
+            for (auto index = 0; index < 24; ++index) {
+                auto* voice = new PianoSynthVoice();
+                voice->setVoiceIndex(index);
+                synth.addVoice(voice);
+            }
+            synth.setActiveVoiceLimit(limit);
+            for (auto note = 36; note < 60; ++note) {
+                synth.noteOn(1, note, 0.8f);
+            }
+            auto activeVoices = 0;
+            for (auto index = 0; index < synth.getNumVoices(); ++index) {
+                if (auto* voice = dynamic_cast<PianoSynthVoice*>(synth.getVoice(index));
+                    voice != nullptr && voice->isVoiceActive()) {
+                    ++activeVoices;
+                }
+            }
+            expect(activeVoices <= limit, "active voices must stay inside the configured limit");
+            expect(activeVoices == limit, "a dense chord must fill exactly the configured limit");
+        }
+
+        beginTest("offline renderer uses the fixed 24-slot pool and active limit");
+        {
+            devpiano::exporting::WavExportOptions options;
+            options.sampleRate = 48000.0;
+            options.blockSize = 512;
+            options.bitsPerSample = 24;
+            options.adsr = { 0.02f, 0.3f, 0.7f, 0.45f };
+            options.pianoVoiceCount = 16;
+
+            devpiano::audio::BuiltinSynthesiser synth;
+            devpiano::recording::initialiseOfflinePianoSynth(synth, options, options.pianoVoiceCount);
+            expectEquals(synth.getNumVoices(), 24);
+            expectEquals(synth.getActiveVoiceLimit(), 16);
+            auto* voice = dynamic_cast<PianoSynthVoice*>(synth.getVoice(23));
+            expect(voice != nullptr);
+            if (voice != nullptr) {
+                const auto adsr = voice->getAdsrParameters();
+                expectWithinAbsoluteError(adsr.attack, 0.0002f, 1e-5f);
+                expectWithinAbsoluteError(adsr.decay, 0.001f, 1e-5f);
+                expectWithinAbsoluteError(adsr.release, 0.45f, 1e-5f);
+            }
+        }
+    }
+};
+
+static AudioEnginePolyphonyTest audioEnginePolyphonyTest;

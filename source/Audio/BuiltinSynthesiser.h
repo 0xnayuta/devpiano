@@ -5,6 +5,7 @@
 #include "PianoWholeBodyBus.h"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -44,6 +45,11 @@ public:
     void setMinimumRenderingSubdivisionSize(int numSamples, bool shouldBeStrict = false) noexcept;
     void setNoteStealingEnabled(bool shouldSteal) noexcept;
     [[nodiscard]] bool isNoteStealingEnabled() const noexcept;
+
+    // 固定 24 槽位池的运行时可用上限；只影响新分配与偷声部，
+    // 超出上限的已有音符继续渲染并响应 NoteOff/踏板。
+    void setActiveVoiceLimit(int voiceLimit) noexcept;
+    [[nodiscard]] int getActiveVoiceLimit() const noexcept;
 
     // Audio-thread realtime rendering (lock-free)
     void renderNextBlock(juce::AudioBuffer<float>& outputAudio, const juce::MidiBuffer& inputMidi, int startSample,
@@ -159,6 +165,7 @@ private:
     bool subBlockSubdivisionIsStrict = true;
     bool noteStealing = true;
     bool pedalAcousticsEnabled = false;
+    std::atomic<int> activeVoiceLimit { devpiano::audio::kDefaultPianoVoiceCount };
 
     std::array<int, 17> lastSustainControllerValues {};
     std::array<SoftPedalState, 17> softPedalByChannel {};
