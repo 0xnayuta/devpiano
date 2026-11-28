@@ -97,6 +97,15 @@ bool BuiltinSynthesiser::isNoteStealingEnabled() const noexcept {
     return noteStealing;
 }
 
+void BuiltinSynthesiser::setActiveVoiceLimit(int voiceLimit) noexcept {
+    const auto count = std::clamp(voiceLimit, 1, std::max(1, getNumVoices()));
+    activeVoiceLimit.store(count, std::memory_order_relaxed);
+}
+
+int BuiltinSynthesiser::getActiveVoiceLimit() const noexcept {
+    return activeVoiceLimit.load(std::memory_order_relaxed);
+}
+
 void BuiltinSynthesiser::renderNextBlock(juce::AudioBuffer<float>& outputAudio, const juce::MidiBuffer& inputMidi,
                                          int startSample, int numSamples) {
     processNextBlock(outputAudio, inputMidi, startSample, numSamples);
@@ -310,8 +319,11 @@ void BuiltinSynthesiser::noteOn(int midiChannel, int midiNoteNumber, float veloc
     for (auto* sound : sounds) {
         if (sound != nullptr && sound->appliesToNote(midiNoteNumber) && sound->appliesToChannel(midiChannel)) {
             // 45-1: 同音且按键仍按下时复用该 voice 重新击弦，不先释放再分配。
+            // 只扫描 active limit 内槽位；超出上限的旧音符只自然排空，不参与新分配。
             auto* retriggerVoice = static_cast<PianoSynthVoice*>(nullptr);
-            for (auto* voice : voices) {
+            const auto limit = std::clamp(activeVoiceLimit.load(std::memory_order_relaxed), 0, getNumVoices());
+            for (auto index = 0; index < limit; ++index) {
+                auto* voice = voices[index];
                 if (voice == nullptr || voice->getCurrentlyPlayingNote() != midiNoteNumber
                     || !voice->isPlayingChannel(midiChannel) || !voice->canPlaySound(sound)) {
                     continue;
@@ -655,7 +667,9 @@ void BuiltinSynthesiser::handleProgramChange([[maybe_unused]] int midiChannel, [
 
 juce::SynthesiserVoice* BuiltinSynthesiser::findFreeVoice(juce::SynthesiserSound* soundToPlay, int midiChannel,
                                                           int midiNoteNumber, bool stealIfNoneAvailable) const {
-    for (auto* voice : voices) {
+    const auto limit = std::clamp(activeVoiceLimit.load(std::memory_order_relaxed), 0, getNumVoices());
+    for (auto index = 0; index < limit; ++index) {
+        auto* voice = voices[index];
         if (voice != nullptr && !voice->isVoiceActive() && voice->canPlaySound(soundToPlay)) {
             return voice;
         }
@@ -680,8 +694,10 @@ juce::SynthesiserVoice* BuiltinSynthesiser::findVoiceToSteal(juce::SynthesiserSo
     constexpr std::size_t kMaxCandidateVoices = 128;
     std::array<juce::SynthesiserVoice*, kMaxCandidateVoices> usableVoices {};
     std::size_t usableCount = 0;
+    const auto limit = std::clamp(activeVoiceLimit.load(std::memory_order_relaxed), 0, getNumVoices());
 
-    for (auto* voice : voices) {
+    for (auto index = 0; index < limit; ++index) {
+        auto* voice = voices[index];
         if (voice != nullptr && voice->canPlaySound(soundToPlay)) {
             if (usableCount < kMaxCandidateVoices) {
                 usableVoices[usableCount++] = voice;
