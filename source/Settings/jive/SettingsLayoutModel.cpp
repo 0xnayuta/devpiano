@@ -501,7 +501,8 @@ juce::ValueTree makeSaveActionSectionTree() {
 juce::ValueTree makeSettingsLayoutTree() {
     auto root = flexColumn("settings-root");
     root.setProperty("width", 680, nullptr);
-    root.setProperty("height", kSettingsLayoutContentHeight, nullptr);
+    // JIVE 顶层项必须有显式尺寸；实际高度由 ViewHost::fitToContent 按内容测量后覆盖。
+    root.setProperty("height", 0, nullptr);
     root.setProperty("padding", "10", nullptr);
     root.appendChild(makeAudioDeviceSectionTree(), nullptr);
     root.appendChild(makeKeySignatureSectionTree(), nullptr);

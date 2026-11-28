@@ -94,7 +94,7 @@ Performance Preset 的 New、Rename、Delete 保持在上方，Export、Import�
 
 ### 2.2 设置面板声明式架构（`SettingsLayoutModel`）
 
-`SettingsComponent` 由 `SettingsLayoutModel.cpp` 的模块化 ValueTree 驱动，统一通过 `ViewHost` 渲染与管理生命周期：
+`SettingsComponent` 由 `SettingsLayoutModel.cpp` 的模块化 ValueTree 驱动，统一通过 `ViewHost` 渲染与管理生命周期。设置面板根高度由 `ViewHost::fitToContent(contentWidth)` 按当前宽度测量，新增设置行会自动扩展滚动内容，不依赖固定高度常量。
 
 1. **音频设备卡片（`makeAudioDeviceSectionTree`）**：全声明式布局，包含设备类型下拉框（`audio-device-type-combo`）、输出设备下拉框（`audio-output-device-combo`）与测试按钮（`audio-test-button`）、活动输出通道（`audio-active-channels-combo`）、采样率下拉框（`audio-sample-rate-combo`）、缓冲大小下拉框（`audio-buffer-size-combo`）与 ASIO 设备控制面板按钮（`asio-control-panel-button`，仅 ASIO 模式展开）；
 2. **调号与通道跟随卡片（`makeKeySignatureSectionTree`）**：全局调号选择器、MIDI 移调开关以及采用 **JIVE CSS Grid（8 列 × 2 行）** 声明的 16 通道跟随开关（`followKeyArea` + 16 个 `follow-key-N` 复选框）；

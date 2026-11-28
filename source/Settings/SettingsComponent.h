@@ -83,9 +83,6 @@ private:
 
     static constexpr std::array<int, 13> comboKeyMapping { 0, 0, 1, 2, 3, 4, 5, 6, -5, -4, -3, -2, -1 };
     [[nodiscard]] static int keySignatureToComboId(int ks);
-    [[nodiscard]] int calculateSettingsContentHeight() const {
-        return devpiano::ui::jive::kSettingsLayoutContentHeight;
-    }
     void updateContentBounds();
     void updateFollowKeyTogglesEnablement();
     void updateDiagnostics();

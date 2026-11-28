@@ -1289,10 +1289,8 @@ void SettingsComponent::updateContentBounds() {
         const auto previousViewPos = viewport.getViewPosition();
         const auto availableWidth = viewport.getMaximumVisibleWidth();
         const auto contentWidth = juce::jmax(640, availableWidth);
-        const auto contentHeight = calculateSettingsContentHeight();
-        if (auto* rootComp = viewHost.getRootComponent()) {
-            rootComp->setSize(contentWidth, contentHeight);
-        }
+        // 由 JIVE 按当前宽度重新测量内容自然高度，新增设置行时无需再同步维护固定高度常量。
+        viewHost.fitToContent(contentWidth);
         viewport.setViewPosition(previousViewPos);
     }
 }

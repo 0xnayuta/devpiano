@@ -5,11 +5,24 @@
 #include "Settings/jive/SettingsLayoutModel.h"
 #include "TestHelpers.h"
 #include "UI/jive/DesignTokens.h"
+#include "UI/jive/JiveBuilderHelpers.h"
 #include "UI/jive/JiveUtils.h"
 #include "UI/jive/StyleCatalog.h"
 
 namespace {
 using namespace devpiano::ui::jive;
+
+juce::Component* findComponentInTree(juce::Component& root, const juce::String& id) {
+    if (root.getComponentID() == id) {
+        return &root;
+    }
+    for (int i = 0; i < root.getNumChildComponents(); ++i) {
+        if (auto* found = findComponentInTree(*root.getChildComponent(i), id)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
 } // namespace
 
 class SettingsLayoutModelTest final : public juce::UnitTest {
@@ -23,6 +36,8 @@ public:
         devpiano::jive::DesignTokens::get().reset();
 
         testInterpretationAndComponentLookup();
+        devpiano::test::drainMessages(2);
+        testSettingsLayoutAutoHeightGrowsWithContent();
         devpiano::test::drainMessages(2);
         testSettingsComponentRefreshTextsPreservesScroll();
         devpiano::test::drainMessages(2);
@@ -135,6 +150,40 @@ private:
         }
     }
 
+    void testSettingsLayoutAutoHeightGrowsWithContent() {
+        beginTest("Settings layout auto height grows with added rows");
+
+        const auto measure = [this](juce::ValueTree tree) -> std::pair<int, int> {
+            devpiano::ui::ViewHost host;
+            host.registerDefaultComponents();
+            expect(host.loadLayout(tree, true));
+            host.fitToContent(680);
+
+            auto* root = host.getRootComponent();
+            auto* saveRow = host.find<juce::Component>("save-action-row");
+            expect(root != nullptr);
+            expect(saveRow != nullptr);
+            return { root != nullptr ? root->getHeight() : 0, saveRow != nullptr ? saveRow->getHeight() : 0 };
+        };
+
+        auto baselineTree = devpiano::ui::jive::makeSettingsLayoutTree();
+        auto expandedTree = devpiano::ui::jive::makeSettingsLayoutTree();
+        auto audioContent = findNodeById(expandedTree, "audio-device-content");
+        expect(audioContent.isValid());
+        if (audioContent.isValid()) {
+            auto probeCombo = node("ComboBox", "auto-height-probe-combo");
+            probeCombo.setProperty("width", 300, nullptr);
+            probeCombo.setProperty("height", 24, nullptr);
+            audioContent.appendChild(settingRow("Probe:", probeCombo, "auto-height-probe-label"), nullptr);
+        }
+
+        const auto baseline = measure(std::move(baselineTree));
+        const auto expanded = measure(std::move(expandedTree));
+        expect(baseline.second >= 36, "baseline save row must not collapse");
+        expect(expanded.second >= 36, "expanded save row must not collapse");
+        expect(expanded.first > baseline.first, "adding a setting row must increase the measured content height");
+    }
+
     void testSettingsComponentRefreshTextsPreservesScroll() {
         beginTest("SettingsComponent refreshTexts preserves Viewport scroll position");
 
@@ -154,6 +203,20 @@ private:
         expect(vp != nullptr, "SettingsComponent must contain a Viewport");
         if (vp == nullptr) {
             return;
+        }
+
+        auto* contentRoot = vp->getViewedComponent();
+        expect(contentRoot != nullptr, "Viewport must own the settings layout root");
+        if (contentRoot != nullptr) {
+            expect(contentRoot->getHeight() > 0, "settings content must auto-fit its natural height");
+            auto* saveRow = findComponentInTree(*contentRoot, "save-action-row");
+            auto* saveButton = findComponentInTree(*contentRoot, "save-button");
+            expect(saveRow != nullptr);
+            expect(saveButton != nullptr);
+            if (saveRow != nullptr && saveButton != nullptr) {
+                expect(saveRow->getHeight() >= 36, "save action row must not collapse");
+                expect(saveButton->getBottom() <= saveRow->getHeight(), "save button must stay inside its row");
+            }
         }
 
         // Scroll the viewport down by 180 pixels

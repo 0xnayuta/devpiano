@@ -2,6 +2,8 @@
 
 ### Fixed
 
+- **Settings Save Button Visibility** — measure the settings panel content height through JIVE instead of the fixed 1980px constant. Adding the Polyphony row had pushed the final save-action row to zero height and hid the Save button; future settings rows now expand the scroll content automatically.
+
 - **Acoustic Probe Re-run Isolation** — phase-experiment WAVs are written through a temporary file and atomically replace the target, and write failures now abort the run. Previously JUCE `FileOutputStream` opened an existing file at its end, so reruns appended a new WAV after the old one and consumers read stale audio.
 - **Acoustic Probe Option Validation** — numeric options require complete integer or finite parsing, MIDI ranges are checked before expansion, and block size, duration and tail are bounded. `NaN`, partial numbers and huge ranges can no longer bypass validation or exhaust memory.
 - **Same-Note Retrigger Sound Scope** — reuse only a held voice that can play the current synthesiser sound and at most once per NoteOn, so layered sounds keep separate voices and are not struck twice.
