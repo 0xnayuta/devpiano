@@ -200,7 +200,7 @@ void applyAcousticSnapshotToReverbAndGain(devpiano::audio::RoomReverbEngine& roo
 
 void initialiseOfflinePianoSynth(devpiano::audio::BuiltinSynthesiser& pianoSynth,
                                  const devpiano::exporting::WavExportOptions& options, int voiceCount) {
-    const auto activeVoiceLimit = std::clamp(voiceCount, 1, devpiano::audio::kPianoVoicePoolSize);
+    const auto activeVoiceLimit = devpiano::audio::clampPianoVoiceCount(voiceCount);
     pianoSynth.clearSounds();
     pianoSynth.clearVoices();
     pianoSynth.addSound(new PianoSynthSound());

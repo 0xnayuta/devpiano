@@ -377,6 +377,11 @@ void BuiltinSynthesiser::noteOff(int midiChannel, int midiNoteNumber, float velo
     for (auto* voice : voices) {
         if (voice != nullptr && voice->getCurrentlyPlayingNote() == midiNoteNumber
             && voice->isPlayingChannel(midiChannel)) {
+            // 已经松键的尾音由首次 NoteOff 启动释放；重复 NoteOff 不得重新触发
+            // ADSR 或 damper 瞬态。allowTailOff=false 的硬停仍必须执行。
+            if (!voice->isKeyDown() && allowTailOff) {
+                continue;
+            }
             voice->setKeyDown(false);
             if (!voice->isSustainPedalDown() && !voice->isSostenutoPedalDown()) {
                 stopVoice(voice, velocity, allowTailOff);

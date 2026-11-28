@@ -1199,6 +1199,56 @@ public:
             expect(activeVoices <= 12, "new allocations must stay inside the active limit");
         }
 
+        beginTest("repeated NoteOff does not restart a released high-slot tail");
+        {
+            class TailStopVoice final : public juce::SynthesiserVoice {
+            public:
+                bool canPlaySound(juce::SynthesiserSound*) override {
+                    return true;
+                }
+                void startNote(int, float, juce::SynthesiserSound*, int) override {
+                }
+                void stopNote(float, bool allowTailOff) override {
+                    ++stopCount;
+                    if (!allowTailOff) {
+                        clearCurrentNote();
+                    }
+                }
+                void pitchWheelMoved(int) override {
+                }
+                void controllerMoved(int, int) override {
+                }
+                void renderNextBlock(juce::AudioBuffer<float>&, int, int) override {
+                }
+                void renderNextBlock(juce::AudioBuffer<double>&, int, int) override {
+                }
+                int stopCount = 0;
+            };
+
+            devpiano::audio::BuiltinSynthesiser synth;
+            synth.setCurrentPlaybackSampleRate(48000.0);
+            synth.addSound(new PianoSynthSound());
+            for (auto index = 0; index < 21; ++index) {
+                synth.addVoice(new TailStopVoice());
+            }
+            synth.setActiveVoiceLimit(24);
+            for (auto note = 48; note <= 68; ++note) {
+                synth.noteOn(1, note, 0.8f);
+            }
+            auto* highVoice = dynamic_cast<TailStopVoice*>(synth.getVoice(20));
+            expect(highVoice != nullptr);
+            if (highVoice == nullptr) {
+                return;
+            }
+            expect(highVoice->isVoiceActive());
+            synth.setActiveVoiceLimit(12);
+            synth.noteOff(1, 68, 0.5f, true);
+            expect(highVoice->isVoiceActive());
+            expectEquals(highVoice->stopCount, 1);
+            synth.noteOff(1, 68, 0.5f, true);
+            expectEquals(highVoice->stopCount, 1, "repeated NoteOff must not restart a released high-slot tail");
+        }
+
         beginTest("each active limit caps the number of sounding piano voices");
         for (const auto limit : { 12, 16, 20, 24 }) {
             devpiano::audio::BuiltinSynthesiser synth;
@@ -1246,6 +1296,12 @@ public:
                 expectWithinAbsoluteError(adsr.decay, 0.001f, 1e-5f);
                 expectWithinAbsoluteError(adsr.release, 0.45f, 1e-5f);
             }
+
+            options.pianoVoiceCount = 13;
+            devpiano::recording::initialiseOfflinePianoSynth(synth, options, options.pianoVoiceCount);
+            expectEquals(synth.getNumVoices(), 24);
+            expectEquals(synth.getActiveVoiceLimit(), devpiano::audio::kDefaultPianoVoiceCount,
+                         "offline renderer must reject unsupported voice counts");
         }
     }
 };
