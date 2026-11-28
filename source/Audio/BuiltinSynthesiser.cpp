@@ -333,8 +333,9 @@ void BuiltinSynthesiser::noteOn(int midiChannel, int midiNoteNumber, float veloc
                     auto* pianoVoice = dynamic_cast<PianoSynthVoice*>(voice);
                     if (pianoVoice != nullptr) {
                         auto alreadyRetriggered = false;
-                        for (auto index = std::size_t { 0 }; index < retriggeredCount; ++index) {
-                            if (retriggeredVoices[index] == pianoVoice) {
+                        for (auto retriggerIndex = std::size_t { 0 }; retriggerIndex < retriggeredCount;
+                             ++retriggerIndex) {
+                            if (retriggeredVoices[retriggerIndex] == pianoVoice) {
                                 alreadyRetriggered = true;
                                 break;
                             }
