@@ -1,6 +1,7 @@
 #include "Recording/RenderPipeline.h"
 
 #include "Audio/OrderedMidi.h"
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Audio/PianoSynthVoice.h"
 #include "Audio/SineSynthVoice.h"
 #include "Audio/TemperamentEngine.h"
@@ -11,6 +12,13 @@
 #include <cmath>
 
 namespace devpiano::recording {
+namespace {
+
+[[nodiscard]] double clampAcousticValue(devpiano::audio::PianoAcousticId id, double value) {
+    return devpiano::audio::clampPianoAcousticValue(devpiano::audio::pianoAcousticDescriptor(id), value);
+}
+
+} // namespace
 
 bool isAcousticSnapshotValid(const devpiano::audio::AcousticSnapshot& acoustic) noexcept {
     return std::isfinite(acoustic.masterGain) && std::isfinite(acoustic.referencePitchA4)
@@ -148,15 +156,22 @@ void applyAcousticSnapshotToBuiltin(devpiano::audio::BuiltinSynthesiser& pianoSy
         activeSynth = targetSynth;
     }
 
-    const auto clampedBrightness = juce::jlimit(0.0f, 1.0f, snapshot.brightness);
-    const auto clampedHardness = juce::jlimit(0.0f, 1.0f, snapshot.hammerHardness);
-    const auto clampedResonance = juce::jlimit(0.0f, 1.0f, snapshot.resonance);
-    const auto duplex = juce::jlimit(0.0f, 1.0f, snapshot.duplexResonance);
-    const auto lidPos
-        = static_cast<PianoSynthVoice::LidPosition>(juce::jlimit<std::uint8_t>(0, 2, snapshot.lidPosition));
-    const auto refPitch = devpiano::audio::TemperamentEngine::clampReferencePitch(snapshot.referencePitchA4);
-    const auto pedalNoise = juce::jlimit(0.0f, 1.0f, snapshot.pedalNoiseLevel);
-    const auto feltAgeing = juce::jlimit(0.0f, 1.0f, snapshot.feltAgeingAmount);
+    const auto clampedBrightness
+        = static_cast<float>(clampAcousticValue(devpiano::audio::PianoAcousticId::brightness, snapshot.brightness));
+    const auto clampedHardness = static_cast<float>(
+        clampAcousticValue(devpiano::audio::PianoAcousticId::hammerHardness, snapshot.hammerHardness));
+    const auto clampedResonance
+        = static_cast<float>(clampAcousticValue(devpiano::audio::PianoAcousticId::resonance, snapshot.resonance));
+    const auto duplex = static_cast<float>(
+        clampAcousticValue(devpiano::audio::PianoAcousticId::duplexResonance, snapshot.duplexResonance));
+    const auto lidPos = static_cast<PianoSynthVoice::LidPosition>(
+        static_cast<int>(clampAcousticValue(devpiano::audio::PianoAcousticId::lidPosition, snapshot.lidPosition)));
+    const auto refPitch
+        = clampAcousticValue(devpiano::audio::PianoAcousticId::referencePitchA4, snapshot.referencePitchA4);
+    const auto pedalNoise = static_cast<float>(
+        clampAcousticValue(devpiano::audio::PianoAcousticId::pedalNoiseLevel, snapshot.pedalNoiseLevel));
+    const auto feltAgeing = static_cast<float>(
+        clampAcousticValue(devpiano::audio::PianoAcousticId::feltAgeingAmount, snapshot.feltAgeingAmount));
 
     for (int i = 0; i < pianoSynth.getNumVoices(); ++i) {
         if (auto* voice = dynamic_cast<PianoSynthVoice*>(pianoSynth.getVoice(i))) {
@@ -209,19 +224,34 @@ void initialiseOfflinePianoSynth(devpiano::audio::BuiltinSynthesiser& pianoSynth
         auto* voice = new PianoSynthVoice();
         voice->setVoiceIndex(index);
         voice->setAdsrParameters(options.adsr);
-        voice->setPianoParameters(options.pianoBrightness, options.pianoHammerHardness, options.pianoResonance);
+        voice->setPianoParameters(static_cast<float>(clampAcousticValue(devpiano::audio::PianoAcousticId::brightness,
+                                                                        options.pianoBrightness)),
+                                  static_cast<float>(clampAcousticValue(
+                                      devpiano::audio::PianoAcousticId::hammerHardness, options.pianoHammerHardness)),
+                                  static_cast<float>(clampAcousticValue(devpiano::audio::PianoAcousticId::resonance,
+                                                                        options.pianoResonance)));
         (void)voice->setHammerVoicing(options.hammerVoicing);
-        voice->setPianoTuning(options.stretchTuningEnabled, juce::jlimit(0.0f, 1.0f, options.duplexResonance));
+        voice->setPianoTuning(options.stretchTuningEnabled,
+                              static_cast<float>(clampAcousticValue(devpiano::audio::PianoAcousticId::duplexResonance,
+                                                                    options.duplexResonance)));
         voice->setTemperament(options.temperament);
-        voice->setReferencePitchA4(options.referencePitchA4);
-        voice->setFeltAgeingAmount(options.feltAgeingAmount);
+        voice->setReferencePitchA4(
+            clampAcousticValue(devpiano::audio::PianoAcousticId::referencePitchA4, options.referencePitchA4));
+        voice->setFeltAgeingAmount(static_cast<float>(
+            clampAcousticValue(devpiano::audio::PianoAcousticId::feltAgeingAmount, options.feltAgeingAmount)));
         pianoSynth.addVoice(voice);
     }
     pianoSynth.setActiveVoiceLimit(activeVoiceLimit);
     pianoSynth.setCurrentPlaybackSampleRate(options.sampleRate);
-    pianoSynth.setPedalNoiseLevel(options.pedalNoiseLevel);
-    pianoSynth.setWholeBodyTuning(options.temperament, options.referencePitchA4, options.stretchTuningEnabled);
-    pianoSynth.setWholeBodyLidPosition(static_cast<devpiano::audio::LidPosition>(options.lidPosition));
+    pianoSynth.setPedalNoiseLevel(static_cast<float>(
+        clampAcousticValue(devpiano::audio::PianoAcousticId::pedalNoiseLevel, options.pedalNoiseLevel)));
+    pianoSynth.setWholeBodyTuning(
+        options.temperament,
+        clampAcousticValue(devpiano::audio::PianoAcousticId::referencePitchA4, options.referencePitchA4),
+        options.stretchTuningEnabled);
+    pianoSynth.setWholeBodyLidPosition(static_cast<devpiano::audio::LidPosition>(
+        static_cast<int>(clampAcousticValue(devpiano::audio::PianoAcousticId::lidPosition,
+                                            static_cast<double>(static_cast<std::uint8_t>(options.lidPosition))))));
     pianoSynth.setWholeBodySoundPerspective(options.soundPerspective);
 }
 
