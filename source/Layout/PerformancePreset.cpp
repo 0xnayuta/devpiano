@@ -2,6 +2,7 @@
 
 #include "../Audio/HammerVoicingSerialization.h"
 #include "../Audio/PerspectiveProcessor.h"
+#include "../Audio/PianoAcousticParameterDescriptors.h"
 #include "../Audio/RoomReverbEngine.h"
 #include "Diagnostics/Log.h"
 
@@ -12,6 +13,18 @@ namespace {
 
 constexpr auto kPresetFileExtension = ".devpiano.preset";
 constexpr auto kMaxPresetFileSizeBytes = 1024 * 1024; // 1 MB (SEC-003)
+
+using PianoAcousticId = devpiano::audio::PianoAcousticId;
+
+[[nodiscard]] juce::Identifier acousticPresetKey(PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    const juce::Identifier key(juce::String(descriptor.presetKey.data(), descriptor.presetKey.size()));
+    return key;
+}
+
+[[nodiscard]] double clampAcousticPresetValue(PianoAcousticId id, double value) {
+    return devpiano::audio::clampPianoAcousticValue(devpiano::audio::pianoAcousticDescriptor(id), value);
+}
 // ---- File naming helpers ----
 
 [[nodiscard]] juce::String stripPresetExtension(const juce::String& fileName) {
@@ -289,25 +302,28 @@ juce::var performancePresetToVar(const PerformancePreset& preset) {
     // --- acoustics ---
     {
         juce::DynamicObject::Ptr aco = new juce::DynamicObject();
-        aco->setProperty("brightness", preset.brightness);
-        aco->setProperty("hammerHardness", preset.hammerHardness);
-        aco->setProperty("hammerVoicing", devpiano::audio::hammerVoicingToVar(preset.hammerVoicing));
-        aco->setProperty("resonance", preset.resonance);
-        aco->setProperty("lidPosition", static_cast<int>(preset.lidPosition));
-        aco->setProperty("touchVelocityCurve", static_cast<int>(preset.touchVelocityCurve));
-        aco->setProperty("unaCorda", preset.unaCorda);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::brightness), preset.brightness);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::hammerHardness), preset.hammerHardness);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::hammerVoicing),
+                         devpiano::audio::hammerVoicingToVar(preset.hammerVoicing));
+        aco->setProperty(acousticPresetKey(PianoAcousticId::resonance), preset.resonance);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::lidPosition), static_cast<int>(preset.lidPosition));
+        aco->setProperty(acousticPresetKey(PianoAcousticId::touchVelocityCurve),
+                         static_cast<int>(preset.touchVelocityCurve));
+        aco->setProperty(acousticPresetKey(PianoAcousticId::unaCorda), preset.unaCorda);
         const auto tempId = devpiano::audio::TemperamentEngine::getIdentifier(preset.temperament);
-        aco->setProperty("temperament", juce::String(tempId.data(), tempId.size()));
-        aco->setProperty("referencePitchA4", preset.referencePitchA4);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::temperament), juce::String(tempId.data(), tempId.size()));
+        aco->setProperty(acousticPresetKey(PianoAcousticId::referencePitchA4), preset.referencePitchA4);
         const auto perspId = devpiano::audio::PerspectiveProcessor::toIdentifier(preset.soundPerspective);
-        aco->setProperty("soundPerspective", juce::String(perspId.data(), perspId.size()));
+        aco->setProperty(acousticPresetKey(PianoAcousticId::soundPerspective),
+                         juce::String(perspId.data(), perspId.size()));
         const auto spaceId = devpiano::audio::RoomReverbEngine::toIdentifier(preset.reverbSpace);
-        aco->setProperty("reverbSpace", juce::String(spaceId.data(), spaceId.size()));
-        aco->setProperty("reverbWet", preset.reverbWet);
-        aco->setProperty("pedalNoiseLevel", preset.pedalNoiseLevel);
-        aco->setProperty("feltAgeingAmount", preset.feltAgeingAmount);
-        aco->setProperty("stretchTuningEnabled", preset.stretchTuningEnabled);
-        aco->setProperty("duplexResonance", preset.duplexResonance);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::reverbSpace), juce::String(spaceId.data(), spaceId.size()));
+        aco->setProperty(acousticPresetKey(PianoAcousticId::reverbWet), preset.reverbWet);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::pedalNoiseLevel), preset.pedalNoiseLevel);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::feltAgeingAmount), preset.feltAgeingAmount);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::stretchTuningEnabled), preset.stretchTuningEnabled);
+        aco->setProperty(acousticPresetKey(PianoAcousticId::duplexResonance), preset.duplexResonance);
         root->setProperty("acoustics", juce::var(aco));
     }
     // --- layers (Phase 38-5) ---
@@ -460,79 +476,79 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
     auto acVar = obj->getProperty("acoustics");
     if (acVar.isObject()) {
         if (auto* aco = acVar.getDynamicObject()) {
-            if (aco->hasProperty("brightness")) {
-                const auto val = static_cast<double>(aco->getProperty("brightness"));
-                if (std::isfinite(val)) {
-                    preset.brightness = juce::jlimit(0.0f, 1.0f, static_cast<float>(val));
+            const auto applyFloat = [&](PianoAcousticId id, float& target) {
+                const auto key = acousticPresetKey(id);
+                if (!aco->hasProperty(key)) {
+                    return;
                 }
-            }
-            if (aco->hasProperty("hammerHardness")) {
-                const auto val = static_cast<double>(aco->getProperty("hammerHardness"));
-                if (std::isfinite(val)) {
-                    preset.hammerHardness = juce::jlimit(0.0f, 1.0f, static_cast<float>(val));
+                const auto value = static_cast<double>(aco->getProperty(key));
+                if (!std::isfinite(value)) {
+                    return;
                 }
-            }
-            if (aco->hasProperty("hammerVoicing")) {
+                target = static_cast<float>(clampAcousticPresetValue(id, value));
+            };
+            const auto applyDouble = [&](PianoAcousticId id, double& target) {
+                const auto key = acousticPresetKey(id);
+                if (!aco->hasProperty(key)) {
+                    return;
+                }
+                const auto value = static_cast<double>(aco->getProperty(key));
+                if (!std::isfinite(value)) {
+                    return;
+                }
+                target = clampAcousticPresetValue(id, value);
+            };
+            const auto applyBool = [&](PianoAcousticId id, bool& target) {
+                const auto key = acousticPresetKey(id);
+                if (aco->hasProperty(key)) {
+                    target = static_cast<bool>(aco->getProperty(key));
+                }
+            };
+            const auto applyEnum = [&](PianoAcousticId id, auto& target) {
+                const auto key = acousticPresetKey(id);
+                if (!aco->hasProperty(key)) {
+                    return;
+                }
+                const auto value = clampAcousticPresetValue(id, static_cast<int>(aco->getProperty(key)));
+                target = static_cast<std::remove_reference_t<decltype(target)>>(static_cast<int>(value));
+            };
+
+            applyFloat(PianoAcousticId::brightness, preset.brightness);
+            applyFloat(PianoAcousticId::hammerHardness, preset.hammerHardness);
+            if (aco->hasProperty(acousticPresetKey(PianoAcousticId::hammerVoicing))) {
                 auto voicing = preset.hammerVoicing;
-                if (!devpiano::audio::hammerVoicingFromVar(aco->getProperty("hammerVoicing"), voicing)) {
+                if (!devpiano::audio::hammerVoicingFromVar(
+                        aco->getProperty(acousticPresetKey(PianoAcousticId::hammerVoicing)), voicing)) {
                     DP_LOG_ERROR("[Preset] admission rejected: invalid hammer voicing");
                     return std::nullopt;
                 }
                 preset.hammerVoicing = voicing;
             }
-            if (aco->hasProperty("resonance")) {
-                const auto val = static_cast<double>(aco->getProperty("resonance"));
-                if (std::isfinite(val)) {
-                    preset.resonance = juce::jlimit(0.0f, 1.0f, static_cast<float>(val));
-                }
-            }
-            if (aco->hasProperty("lidPosition")) {
-                const auto val = static_cast<int>(aco->getProperty("lidPosition"));
-                preset.lidPosition = static_cast<SettingsModel::LidPosition>(juce::jlimit(0, 2, val));
-            }
-            if (aco->hasProperty("touchVelocityCurve")) {
-                const auto val = static_cast<int>(aco->getProperty("touchVelocityCurve"));
-                preset.touchVelocityCurve = static_cast<devpiano::input::TouchVelocityCurve>(juce::jlimit(0, 3, val));
-            }
-            if (aco->hasProperty("unaCorda")) {
-                preset.unaCorda = static_cast<bool>(aco->getProperty("unaCorda"));
-            }
-            if (aco->hasProperty("temperament")) {
+            applyFloat(PianoAcousticId::resonance, preset.resonance);
+            applyEnum(PianoAcousticId::lidPosition, preset.lidPosition);
+            applyEnum(PianoAcousticId::touchVelocityCurve, preset.touchVelocityCurve);
+            applyBool(PianoAcousticId::unaCorda, preset.unaCorda);
+            const auto temperamentKey = acousticPresetKey(PianoAcousticId::temperament);
+            if (aco->hasProperty(temperamentKey)) {
                 preset.temperament = devpiano::audio::TemperamentEngine::fromIdentifier(
-                    aco->getProperty("temperament").toString().toStdString());
+                    aco->getProperty(temperamentKey).toString().toStdString());
             }
-            if (aco->hasProperty("referencePitchA4")) {
-                preset.referencePitchA4 = devpiano::audio::TemperamentEngine::clampReferencePitch(
-                    static_cast<double>(aco->getProperty("referencePitchA4")));
-            }
-            if (aco->hasProperty("soundPerspective")) {
+            applyDouble(PianoAcousticId::referencePitchA4, preset.referencePitchA4);
+            const auto perspectiveKey = acousticPresetKey(PianoAcousticId::soundPerspective);
+            if (aco->hasProperty(perspectiveKey)) {
                 preset.soundPerspective = devpiano::audio::PerspectiveProcessor::fromIdentifier(
-                    aco->getProperty("soundPerspective").toString().toStdString());
+                    aco->getProperty(perspectiveKey).toString().toStdString());
             }
-            if (aco->hasProperty("reverbSpace")) {
+            const auto reverbSpaceKey = acousticPresetKey(PianoAcousticId::reverbSpace);
+            if (aco->hasProperty(reverbSpaceKey)) {
                 preset.reverbSpace = devpiano::audio::RoomReverbEngine::fromIdentifier(
-                    aco->getProperty("reverbSpace").toString().toStdString());
+                    aco->getProperty(reverbSpaceKey).toString().toStdString());
             }
-            if (aco->hasProperty("reverbWet")) {
-                preset.reverbWet = juce::jlimit(0.0f, 1.0f, static_cast<float>(aco->getProperty("reverbWet")));
-            }
-            if (aco->hasProperty("pedalNoiseLevel")) {
-                preset.pedalNoiseLevel
-                    = juce::jlimit(0.0f, 1.0f, static_cast<float>(aco->getProperty("pedalNoiseLevel")));
-            }
-            if (aco->hasProperty("feltAgeingAmount")) {
-                preset.feltAgeingAmount
-                    = juce::jlimit(0.0f, 1.0f, static_cast<float>(aco->getProperty("feltAgeingAmount")));
-            }
-            if (aco->hasProperty("stretchTuningEnabled")) {
-                preset.stretchTuningEnabled = static_cast<bool>(aco->getProperty("stretchTuningEnabled"));
-            }
-            if (aco->hasProperty("duplexResonance")) {
-                const auto val = static_cast<double>(aco->getProperty("duplexResonance"));
-                if (std::isfinite(val)) {
-                    preset.duplexResonance = juce::jlimit(0.0f, 1.0f, static_cast<float>(val));
-                }
-            }
+            applyFloat(PianoAcousticId::reverbWet, preset.reverbWet);
+            applyFloat(PianoAcousticId::pedalNoiseLevel, preset.pedalNoiseLevel);
+            applyFloat(PianoAcousticId::feltAgeingAmount, preset.feltAgeingAmount);
+            applyBool(PianoAcousticId::stretchTuningEnabled, preset.stretchTuningEnabled);
+            applyFloat(PianoAcousticId::duplexResonance, preset.duplexResonance);
         }
     }
     // --- layers (Phase 38-5) ---
@@ -760,27 +776,74 @@ PresetRenameResult renamePreset(const juce::String& oldName, const juce::String&
     return PresetRenameResult::success;
 }
 
+void applyAcousticSettingsToPreset(PerformancePreset& preset, const SettingsModel::PerformanceSettingsView& settings) {
+    preset.brightness = settings.pianoBrightness;
+    preset.hammerHardness = settings.pianoHammerHardness;
+    preset.hammerVoicing = settings.hammerVoicing;
+    preset.resonance = settings.pianoResonance;
+    preset.stretchTuningEnabled = settings.stretchTuningEnabled;
+    preset.duplexResonance = settings.duplexResonance;
+    preset.lidPosition = settings.lidPosition;
+    preset.touchVelocityCurve = settings.touchVelocityCurve;
+    preset.unaCorda = settings.unaCorda;
+    preset.temperament = settings.temperament;
+    preset.referencePitchA4 = settings.referencePitchA4;
+    preset.soundPerspective = settings.soundPerspective;
+    preset.reverbSpace = settings.reverbSpace;
+    preset.reverbWet = settings.reverbWet;
+    preset.pedalNoiseLevel = settings.pedalNoiseLevel;
+    preset.feltAgeingAmount = settings.feltAgeingAmount;
+    preset.layers = settings.layers;
+}
+
+SettingsModel::PerformanceSettingsView acousticSettingsFromPreset(const PerformancePreset& preset) {
+    SettingsModel::PerformanceSettingsView settings;
+    settings.pianoBrightness = preset.brightness;
+    settings.pianoHammerHardness = preset.hammerHardness;
+    settings.hammerVoicing = preset.hammerVoicing;
+    settings.pianoResonance = preset.resonance;
+    settings.stretchTuningEnabled = preset.stretchTuningEnabled;
+    settings.duplexResonance = preset.duplexResonance;
+    settings.lidPosition = preset.lidPosition;
+    settings.touchVelocityCurve = preset.touchVelocityCurve;
+    settings.unaCorda = preset.unaCorda;
+    settings.temperament = preset.temperament;
+    settings.referencePitchA4 = preset.referencePitchA4;
+    settings.soundPerspective = preset.soundPerspective;
+    settings.reverbSpace = preset.reverbSpace;
+    settings.reverbWet = preset.reverbWet;
+    settings.pedalNoiseLevel = preset.pedalNoiseLevel;
+    settings.feltAgeingAmount = preset.feltAgeingAmount;
+    settings.layers = preset.layers;
+    return settings;
+}
+
 PerformancePreset presetWithAcousticWorkState(const PerformancePreset& preset,
                                               const SettingsModel::PerformanceSettingsView& workState) {
     auto result = preset;
-    result.brightness = workState.pianoBrightness;
-    result.hammerHardness = workState.pianoHammerHardness;
-    result.hammerVoicing = workState.hammerVoicing;
-    result.resonance = workState.pianoResonance;
-    result.stretchTuningEnabled = workState.stretchTuningEnabled;
-    result.duplexResonance = workState.duplexResonance;
-    result.lidPosition = workState.lidPosition;
-    result.touchVelocityCurve = workState.touchVelocityCurve;
-    result.unaCorda = workState.unaCorda;
-    result.temperament = workState.temperament;
-    result.referencePitchA4 = workState.referencePitchA4;
-    result.soundPerspective = workState.soundPerspective;
-    result.reverbSpace = workState.reverbSpace;
-    result.reverbWet = workState.reverbWet;
-    result.pedalNoiseLevel = workState.pedalNoiseLevel;
-    result.feltAgeingAmount = workState.feltAgeingAmount;
-    result.layers = workState.layers;
+    applyAcousticSettingsToPreset(result, workState);
     return result;
+}
+
+void applyAcousticSettingsToModel(const PerformancePreset& preset, SettingsModel& model) {
+    const auto settings = acousticSettingsFromPreset(preset);
+    model.pianoBrightness = settings.pianoBrightness;
+    model.pianoHammerHardness = settings.pianoHammerHardness;
+    model.hammerVoicing = settings.hammerVoicing;
+    model.pianoResonance = settings.pianoResonance;
+    model.stretchTuningEnabled = settings.stretchTuningEnabled;
+    model.duplexResonance = settings.duplexResonance;
+    model.lidPosition = settings.lidPosition;
+    model.touchVelocityCurve = settings.touchVelocityCurve;
+    model.unaCorda = settings.unaCorda;
+    model.temperament = settings.temperament;
+    model.referencePitchA4 = settings.referencePitchA4;
+    model.soundPerspective = settings.soundPerspective;
+    model.reverbSpace = settings.reverbSpace;
+    model.reverbWet = settings.reverbWet;
+    model.pedalNoiseLevel = settings.pedalNoiseLevel;
+    model.feltAgeingAmount = settings.feltAgeingAmount;
+    model.layers = settings.layers;
 }
 
 // ---- Directory scanning ----

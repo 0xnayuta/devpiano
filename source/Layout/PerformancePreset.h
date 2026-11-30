@@ -66,6 +66,12 @@ struct PerformancePreset {
 [[nodiscard]] PerformancePreset presetWithAcousticWorkState(const PerformancePreset& preset,
                                                             const SettingsModel::PerformanceSettingsView& workState);
 
+/// Acoustic-only mappings between the preset, settings view and persisted model.
+/// Non-acoustic fields (mapping, display, master/ADSR/tone/layers) stay caller-owned.
+[[nodiscard]] SettingsModel::PerformanceSettingsView acousticSettingsFromPreset(const PerformancePreset& preset);
+void applyAcousticSettingsToPreset(PerformancePreset& preset, const SettingsModel::PerformanceSettingsView& settings);
+void applyAcousticSettingsToModel(const PerformancePreset& preset, SettingsModel& model);
+
 // ---- File management ----
 
 [[nodiscard]] juce::File getPresetDirectory();
