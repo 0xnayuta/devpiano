@@ -109,6 +109,12 @@ inline void writePianoAcousticValue(SettingsModel::PerformanceSettingsView& view
     }
 }
 
+inline void writePianoAcousticValue(SettingsModel& model, devpiano::audio::PianoAcousticId id, double value) {
+    auto view = model.getPerformanceSettingsView();
+    writePianoAcousticValue(view, id, value);
+    model.applyPerformanceSettingsView(view);
+}
+
 [[nodiscard]] inline devpiano::audio::PianoStyleParameters
 pianoStyleParametersFromView(const SettingsModel::PerformanceSettingsView& view) {
     return { .brightness = view.pianoBrightness,
@@ -123,6 +129,10 @@ pianoStyleParametersFromView(const SettingsModel::PerformanceSettingsView& view)
              .reverbWet = view.reverbWet };
 }
 
+[[nodiscard]] inline devpiano::audio::PianoStyleParameters pianoStyleParametersFromView(const SettingsModel& model) {
+    return pianoStyleParametersFromView(model.getPerformanceSettingsView());
+}
+
 inline void applyPianoStyleParametersToView(SettingsModel::PerformanceSettingsView& view,
                                             const devpiano::audio::PianoStyleParameters& parameters) {
     view.pianoBrightness = parameters.brightness;
@@ -135,6 +145,13 @@ inline void applyPianoStyleParametersToView(SettingsModel::PerformanceSettingsVi
     view.feltAgeingAmount = parameters.feltAgeingAmount;
     view.reverbSpace = static_cast<devpiano::audio::ReverbSpace>(parameters.reverbSpace);
     view.reverbWet = parameters.reverbWet;
+}
+
+inline void applyPianoStyleParametersToView(SettingsModel& model,
+                                            const devpiano::audio::PianoStyleParameters& parameters) {
+    auto view = model.getPerformanceSettingsView();
+    applyPianoStyleParametersToView(view, parameters);
+    model.applyPerformanceSettingsView(view);
 }
 
 } // namespace devpiano::settings

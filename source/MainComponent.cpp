@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Diagnostics/Log.h"
 #include "Plugin/PluginFlowSupport.h"
 #include "Recording/RecordedPreset.h"
@@ -358,15 +359,17 @@ void MainComponent::wireControlsPanel() {
     wireAdsrKnob("release-knob", 0.001, 3.0, 0.001, [](double v) { return juce::String(v, 3) + " s"; });
 
     // ── piano tone row (Phase 12-3) ──
-    const auto wirePianoKnob = [&wireKnob, this](const char* id, const std::function<juce::String(double)>& formatter) {
-        wireKnob(id, 0.0, 1.0, 0.01, formatter, [this] { handlePerformanceUiChanged(); });
-    };
-    wirePianoKnob("brightness-knob",
-                  [](double v) { return juce::String(static_cast<int>(std::lround(v * 100.0))) + "%"; });
-    wirePianoKnob("hardness-knob",
-                  [](double v) { return juce::String(static_cast<int>(std::lround(v * 100.0))) + "%"; });
-    wirePianoKnob("resonance-knob",
-                  [](double v) { return juce::String(static_cast<int>(std::lround(v * 100.0))) + "%"; });
+    const auto wirePianoKnob
+        = [&wireKnob, this](devpiano::audio::PianoAcousticId id, const std::function<juce::String(double)>& formatter) {
+              const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+              const auto controlId = juce::String(descriptor.mainUiControlId.data(), descriptor.mainUiControlId.size());
+              wireKnob(controlId.toRawUTF8(), descriptor.minValue, descriptor.maxValue, descriptor.uiStep, formatter,
+                       [this] { handlePerformanceUiChanged(); });
+          };
+    const auto percentFormatter = [](double v) { return juce::String(static_cast<int>(std::lround(v * 100.0))) + "%"; };
+    wirePianoKnob(devpiano::audio::PianoAcousticId::brightness, percentFormatter);
+    wirePianoKnob(devpiano::audio::PianoAcousticId::hammerHardness, percentFormatter);
+    wirePianoKnob(devpiano::audio::PianoAcousticId::resonance, percentFormatter);
 
     wireKnob(
         "speed-knob", 0.5, 2.0, 0.25,

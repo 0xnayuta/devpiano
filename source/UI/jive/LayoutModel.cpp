@@ -1,8 +1,22 @@
 #include "LayoutModel.h"
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "UI/jive/DesignTokens.h"
 #include "UI/jive/JiveBuilderHelpers.h"
 
 namespace devpiano::ui::jive {
+namespace {
+
+[[nodiscard]] juce::String mainKnobId(devpiano::audio::PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.mainUiControlId.data(), descriptor.mainUiControlId.size() };
+}
+
+[[nodiscard]] juce::String mainKnobLabel(devpiano::audio::PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.mainLocaleKey.data(), descriptor.mainLocaleKey.size() };
+}
+
+} // namespace
 
 // ═══════════════════════════════════════════════════════════════════════════
 // HeaderPanel
@@ -353,10 +367,13 @@ juce::ValueTree makeControlsPanelTree() {
     knobsRow.setProperty("height", 72, nullptr);
     knobsRow.setProperty("justify-content", "space-around", nullptr);
     knobsRow.setProperty("margin", "0 0 4 0", nullptr);
+    const auto makePianoKnob = [&makeKnob](devpiano::audio::PianoAcousticId id, const char* labelId) {
+        return makeKnob(mainKnobId(id), labelId, TRANS(mainKnobLabel(id)));
+    };
     knobsRow.appendChild(makeKnob("volume-knob", "volume-label", TRANS("Volume")), nullptr);
-    knobsRow.appendChild(makeKnob("brightness-knob", "brightness-label", TRANS("Brightness")), nullptr);
-    knobsRow.appendChild(makeKnob("hardness-knob", "hardness-label", TRANS("Hammer")), nullptr);
-    knobsRow.appendChild(makeKnob("resonance-knob", "resonance-label", TRANS("Resonance")), nullptr);
+    knobsRow.appendChild(makePianoKnob(devpiano::audio::PianoAcousticId::brightness, "brightness-label"), nullptr);
+    knobsRow.appendChild(makePianoKnob(devpiano::audio::PianoAcousticId::hammerHardness, "hardness-label"), nullptr);
+    knobsRow.appendChild(makePianoKnob(devpiano::audio::PianoAcousticId::resonance, "resonance-label"), nullptr);
     knobsRow.appendChild(makeKnob("attack-knob", "attack-label", TRANS("Attack")), nullptr);
     knobsRow.appendChild(makeKnob("decay-knob", "decay-label", TRANS("Decay")), nullptr);
     knobsRow.appendChild(makeKnob("sustain-knob", "sustain-label", TRANS("Sustain")), nullptr);

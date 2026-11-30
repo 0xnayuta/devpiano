@@ -8,6 +8,7 @@
 
 #include "MainComponent.h"
 
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Diagnostics/Log.h"
 #include "UI/ComboSelection.h"
 #include "UI/QwertyComponent.h"
@@ -16,6 +17,15 @@
 #include "UI/native/StatusBarMidiDot.h"
 
 namespace {
+
+[[nodiscard]] juce::String mainKnobId(devpiano::audio::PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.mainUiControlId.data(), descriptor.mainUiControlId.size() };
+}
+
+[[nodiscard]] double mainKnobDefault(devpiano::audio::PianoAcousticId id) {
+    return devpiano::audio::pianoAcousticDescriptor(id).defaultValue;
+}
 
 /// Ellipsise a string to fit `maxWidth` pixels of the 14 pt UI font.
 ///
@@ -317,15 +327,19 @@ SettingsModel::BuiltinTone MainComponent::getBuiltinToneFromSettings() const {
 }
 
 float MainComponent::getPianoBrightness() const {
-    return static_cast<float>(viewHost.getSliderValue("brightness-knob", 0.5));
+    return static_cast<float>(viewHost.getSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::brightness),
+                                                      mainKnobDefault(devpiano::audio::PianoAcousticId::brightness)));
 }
 
 float MainComponent::getPianoHammerHardness() const {
-    return static_cast<float>(viewHost.getSliderValue("hardness-knob", 0.5));
+    return static_cast<float>(
+        viewHost.getSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::hammerHardness),
+                                mainKnobDefault(devpiano::audio::PianoAcousticId::hammerHardness)));
 }
 
 float MainComponent::getPianoResonance() const {
-    return static_cast<float>(viewHost.getSliderValue("resonance-knob", 0.5));
+    return static_cast<float>(viewHost.getSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::resonance),
+                                                      mainKnobDefault(devpiano::audio::PianoAcousticId::resonance)));
 }
 
 void MainComponent::setControlsValues(float masterGain, float attack, float decay, float sustain, float release) {
@@ -348,9 +362,9 @@ void MainComponent::setControlsPianoValues(SettingsModel::BuiltinTone tone, floa
     if (!viewHost.isValid()) {
         return;
     }
-    viewHost.setSliderValue("brightness-knob", brightness);
-    viewHost.setSliderValue("hardness-knob", hammerHardness);
-    viewHost.setSliderValue("resonance-knob", resonance);
+    viewHost.setSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::brightness), brightness);
+    viewHost.setSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::hammerHardness), hammerHardness);
+    viewHost.setSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::resonance), resonance);
 }
 
 void MainComponent::setControlsPlaybackSpeed(double speed) {
