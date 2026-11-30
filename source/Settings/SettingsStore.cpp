@@ -1,5 +1,6 @@
 #include "SettingsStore.h"
 #include "Audio/HammerVoicingSerialization.h"
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Settings/SettingsSerialization.h"
 
 #include "Diagnostics/Log.h"
@@ -16,28 +17,12 @@ const char* kKeyD = "adsrDecay";
 const char* kKeyS = "adsrSustain";
 const char* kKeyR = "adsrRelease";
 const char* kKeyBuiltinTone = "builtinTone";
-const char* kKeyPianoBrightness = "pianoBrightness";
-const char* kKeyPianoHammerHardness = "pianoHammerHardness";
-const char* kKeyHammerVoicing = "hammerVoicing";
-const char* kKeyPianoResonance = "pianoResonance";
 const char* kKeyPluginSearchPath = "pluginSearchPath";
 const char* kKeyLastPluginIdentifier = "lastPluginIdentifier";
 const char* kKeyKnownPluginListXml = "knownPluginListXml";
 const char* kKeyLastActivePresetId = "lastActivePresetId";
 const char* kKeyLastMidiImportPath = "lastMidiImportPath";
-const char* kKeyPianoLidPosition = "pianoLidPosition";
-const char* kKeyTouchVelocityCurve = "touchVelocityCurve";
-const char* kKeyUnaCorda = "unaCorda";
 const char* kKeyLastMidiExportPath = "lastMidiExportPath";
-const char* kKeyTemperament = "temperament";
-const char* kKeyReferencePitchA4 = "referencePitchA4";
-const char* kKeySoundPerspective = "soundPerspective";
-const char* kKeyReverbSpace = "reverbSpace";
-const char* kKeyReverbWet = "reverbWet";
-const char* kKeyPedalNoiseLevel = "pedalNoiseLevel";
-const char* kKeyFeltAgeingAmount = "feltAgeingAmount";
-const char* kKeyStretchTuningEnabled = "stretchTuningEnabled";
-const char* kKeyDuplexResonance = "duplexResonance";
 const char* kKeyRecentFiles = "recentFiles";
 const char* kKeyMainWindowWidth = "mainWindowWidth";
 const char* kKeyMainWindowHeight = "mainWindowHeight";
@@ -74,9 +59,46 @@ const char* kKeyPartitionMode = "keyboardPartitionMode";
     return {};
 }
 
+using PianoAcousticId = devpiano::audio::PianoAcousticId;
+
+[[nodiscard]] juce::String acousticSettingsKey(PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.settingsKey.data(), descriptor.settingsKey.size() };
+}
+
+[[nodiscard]] double readAcousticDouble(juce::PropertiesFile& file, PianoAcousticId id, double fallback) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return devpiano::audio::clampPianoAcousticValue(descriptor, file.getDoubleValue(acousticSettingsKey(id), fallback));
+}
+
+[[nodiscard]] int readAcousticEnum(juce::PropertiesFile& file, PianoAcousticId id, int fallback) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return juce::jlimit(static_cast<int>(descriptor.minValue), static_cast<int>(descriptor.maxValue),
+                        file.getIntValue(acousticSettingsKey(id), fallback));
+}
+
+[[nodiscard]] bool readAcousticBool(juce::PropertiesFile& file, PianoAcousticId id, bool fallback) {
+    return file.getBoolValue(acousticSettingsKey(id), fallback);
+}
+
+void writeAcousticDouble(juce::PropertiesFile& file, PianoAcousticId id, double value) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    file.setValue(acousticSettingsKey(id), devpiano::audio::clampPianoAcousticValue(descriptor, value));
+}
+
+void writeAcousticEnum(juce::PropertiesFile& file, PianoAcousticId id, int value) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    file.setValue(acousticSettingsKey(id),
+                  juce::jlimit(static_cast<int>(descriptor.minValue), static_cast<int>(descriptor.maxValue), value));
+}
+
+void writeAcousticBool(juce::PropertiesFile& file, PianoAcousticId id, bool value) {
+    file.setValue(acousticSettingsKey(id), value);
+}
+
 void readPerformanceSettings(juce::PropertiesFile& file, SettingsModel& model) {
     auto hammerVoicing = devpiano::audio::kCalibratedHammerVoicing;
-    if (const auto encoded = file.getValue(kKeyHammerVoicing); encoded.isNotEmpty()) {
+    if (const auto encoded = file.getValue(acousticSettingsKey(PianoAcousticId::hammerVoicing)); encoded.isNotEmpty()) {
         juce::var parsed;
         if (juce::JSON::parse(encoded, parsed).wasOk()) {
             auto candidate = hammerVoicing;
@@ -85,70 +107,65 @@ void readPerformanceSettings(juce::PropertiesFile& file, SettingsModel& model) {
             }
         }
     }
-    auto performance = SettingsModel::
-        PerformanceSettingsView { .masterGain = static_cast<float>(file.getDoubleValue(kKeyGain, model.masterGain)),
-                                  .adsrAttack = static_cast<float>(file.getDoubleValue(kKeyA, model.adsrAttack)),
-                                  .adsrDecay = static_cast<float>(file.getDoubleValue(kKeyD, model.adsrDecay)),
-                                  .adsrSustain = static_cast<float>(file.getDoubleValue(kKeyS, model.adsrSustain)),
-                                  .adsrRelease = static_cast<float>(file.getDoubleValue(kKeyR, model.adsrRelease)),
-                                  .builtinTone = static_cast<SettingsModel::BuiltinTone>(
-                                      file.getIntValue(kKeyBuiltinTone, static_cast<int>(model.builtinTone))),
-                                  .pianoBrightness
-                                  = static_cast<float>(file.getDoubleValue(kKeyPianoBrightness, model.pianoBrightness)),
-                                  .pianoHammerHardness = static_cast<float>(
-                                      file.getDoubleValue(kKeyPianoHammerHardness, model.pianoHammerHardness)),
-                                  .hammerVoicing = hammerVoicing,
-                                  .pianoResonance
-                                  = static_cast<float>(file.getDoubleValue(kKeyPianoResonance, model.pianoResonance)),
-                                  .lidPosition = static_cast<SettingsModel::LidPosition>(juce::jlimit(
-                                      0, 2,
-                                      file.getIntValue(kKeyPianoLidPosition, static_cast<int>(model.lidPosition)))),
-                                  .touchVelocityCurve = static_cast<devpiano::input::TouchVelocityCurve>(
-                                      juce::jlimit(0, 3,
-                                                   file.getIntValue(kKeyTouchVelocityCurve,
-                                                                    static_cast<int>(model.touchVelocityCurve)))),
-                                  .unaCorda = file.getBoolValue(kKeyUnaCorda, model.unaCorda),
-                                  .temperament = static_cast<devpiano::audio::Temperament>(juce::jlimit(
-                                      0, static_cast<int>(devpiano::audio::TemperamentEngine::kNumTemperaments - 1),
-                                      file.getIntValue(kKeyTemperament, static_cast<int>(model.temperament)))),
-                                  .referencePitchA4 = devpiano::audio::
-                                      TemperamentEngine::clampReferencePitch(file
-                                                                                 .getDoubleValue(
-                                                                                     kKeyReferencePitchA4, model.referencePitchA4)),
-                                  .soundPerspective = static_cast<devpiano::audio::SoundPerspective>(juce::jlimit(
-                                      0, 1,
-                                      file.getIntValue(kKeySoundPerspective, static_cast<int>(model.soundPerspective)))),
-                                  .reverbSpace = static_cast<devpiano::audio::ReverbSpace>(juce::jlimit(
-                                      0,
-                                      2,
-                                      file.getIntValue(kKeyReverbSpace, static_cast<int>(model.reverbSpace)))),
-                                  .reverbWet = juce::jlimit(0.0f, 1.0f,
-                                                            static_cast<float>(
-                                                                file.getDoubleValue(kKeyReverbWet, model.reverbWet))),
-                                  .pedalNoiseLevel = juce::jlimit(0.0f, 1.0f,
-                                                                  static_cast<float>(file.getDoubleValue(
-                                                                      kKeyPedalNoiseLevel, model.pedalNoiseLevel))),
-                                  .feltAgeingAmount = juce::jlimit(0.0f, 1.0f,
-                                                                   static_cast<float>(file.getDoubleValue(
-                                                                       kKeyFeltAgeingAmount, model.feltAgeingAmount))),
-                                  .stretchTuningEnabled = file.getBoolValue(kKeyStretchTuningEnabled,
-                                                                            model.stretchTuningEnabled),
-                                  .duplexResonance = juce::jlimit(0.0f, 1.0f,
-                                                                  static_cast<float>(file.getDoubleValue(
-                                                                      kKeyDuplexResonance, model.duplexResonance))),
-                                  .layers = devpiano::audio::InstrumentLayers {
-                                      .enabled = file.getBoolValue(kKeyLayersEnabled, model.layers.enabled),
-                                      .pianoEnabled = file.getBoolValue(kKeyLayersPianoEnabled,
-                                                                        model.layers.pianoEnabled),
-                                      .pluginEnabled
-                                      = file.getBoolValue(kKeyLayersPluginEnabled, model.layers.pluginEnabled),
-                                      .pianoGain = juce::jlimit(0.0f, 1.0f,
-                                                                static_cast<float>(file.getDoubleValue(
-                                                                    kKeyLayersPianoGain, model.layers.pianoGain))),
-                                      .pluginGain = juce::jlimit(0.0f, 1.0f,
-                                                                 static_cast<float>(file.getDoubleValue(
-                                                                     kKeyLayersPluginGain, model.layers.pluginGain))),
-                                  } };
+    auto performance
+        = SettingsModel::
+            PerformanceSettingsView { .masterGain = static_cast<float>(file.getDoubleValue(kKeyGain, model.masterGain)),
+                                      .adsrAttack = static_cast<float>(file.getDoubleValue(kKeyA, model.adsrAttack)),
+                                      .adsrDecay = static_cast<float>(file.getDoubleValue(kKeyD, model.adsrDecay)),
+                                      .adsrSustain = static_cast<float>(file.getDoubleValue(kKeyS, model.adsrSustain)),
+                                      .adsrRelease = static_cast<float>(file.getDoubleValue(kKeyR, model.adsrRelease)),
+                                      .builtinTone = static_cast<SettingsModel::BuiltinTone>(
+                                          file.getIntValue(kKeyBuiltinTone, static_cast<int>(model.builtinTone))),
+                                      .pianoBrightness = static_cast<float>(
+                                          readAcousticDouble(file, PianoAcousticId::brightness, model.pianoBrightness)),
+                                      .pianoHammerHardness = static_cast<float>(readAcousticDouble(
+                                          file, PianoAcousticId::hammerHardness, model.pianoHammerHardness)),
+                                      .hammerVoicing = hammerVoicing,
+                                      .pianoResonance = static_cast<float>(
+                                          readAcousticDouble(file, PianoAcousticId::resonance, model.pianoResonance)),
+                                      .lidPosition = static_cast<SettingsModel::LidPosition>(readAcousticEnum(
+                                          file, PianoAcousticId::lidPosition, static_cast<int>(model.lidPosition))),
+                                      .touchVelocityCurve = static_cast<devpiano::input::TouchVelocityCurve>(
+                                          readAcousticEnum(file, PianoAcousticId::touchVelocityCurve,
+                                                           static_cast<int>(model.touchVelocityCurve))),
+                                      .unaCorda = readAcousticBool(file, PianoAcousticId::unaCorda, model.unaCorda),
+                                      .temperament = static_cast<devpiano::audio::Temperament>(readAcousticEnum(
+                                          file, PianoAcousticId::temperament, static_cast<int>(model.temperament))),
+                                      .referencePitchA4 = readAcousticDouble(file, PianoAcousticId::referencePitchA4,
+                                                                             model.referencePitchA4),
+                                      .soundPerspective
+                                      = static_cast<devpiano::audio::SoundPerspective>(readAcousticEnum(
+                                          file, PianoAcousticId::soundPerspective,
+                                          static_cast<int>(model.soundPerspective))),
+                                      .reverbSpace = static_cast<devpiano::audio::ReverbSpace>(readAcousticEnum(
+                                          file, PianoAcousticId::reverbSpace, static_cast<int>(model.reverbSpace))),
+                                      .reverbWet = static_cast<float>(
+                                          readAcousticDouble(file, PianoAcousticId::reverbWet, model.reverbWet)),
+                                      .pedalNoiseLevel = static_cast<float>(
+                                          readAcousticDouble(file, PianoAcousticId::pedalNoiseLevel,
+                                                             model.pedalNoiseLevel)),
+                                      .feltAgeingAmount
+                                      = static_cast<float>(readAcousticDouble(file, PianoAcousticId::feltAgeingAmount,
+                                                                              model.feltAgeingAmount)),
+                                      .stretchTuningEnabled = readAcousticBool(
+                                          file, PianoAcousticId::stretchTuningEnabled, model.stretchTuningEnabled),
+                                      .duplexResonance = static_cast<float>(
+                                          readAcousticDouble(file, PianoAcousticId::duplexResonance,
+                                                             model.duplexResonance)),
+                                      .layers = devpiano::audio::InstrumentLayers {
+                                          .enabled = file.getBoolValue(kKeyLayersEnabled, model.layers.enabled),
+                                          .pianoEnabled
+                                          = file.getBoolValue(kKeyLayersPianoEnabled, model.layers.pianoEnabled),
+                                          .pluginEnabled
+                                          = file.getBoolValue(kKeyLayersPluginEnabled, model.layers.pluginEnabled),
+                                          .pianoGain = juce::jlimit(0.0f, 1.0f,
+                                                                    static_cast<float>(file.getDoubleValue(
+                                                                        kKeyLayersPianoGain, model.layers.pianoGain))),
+                                          .pluginGain
+                                          = juce::jlimit(0.0f, 1.0f,
+                                                         static_cast<float>(file.getDoubleValue(
+                                                             kKeyLayersPluginGain, model.layers.pluginGain))),
+                                      } };
 
     const auto looksLikeCorruptedZeroState = performance.masterGain == 0.0f && performance.adsrAttack == 0.0f
         && performance.adsrDecay == 0.0f && performance.adsrSustain == 0.0f && performance.adsrRelease == 0.0f;
@@ -166,10 +183,6 @@ void readPerformanceSettings(juce::PropertiesFile& file, SettingsModel& model) {
     performance.builtinTone = (rawTone == static_cast<int>(SettingsModel::BuiltinTone::piano))
         ? SettingsModel::BuiltinTone::piano
         : SettingsModel::BuiltinTone::sine;
-    performance.pianoBrightness = juce::jlimit(0.0f, 1.0f, performance.pianoBrightness);
-    performance.pianoHammerHardness = juce::jlimit(0.0f, 1.0f, performance.pianoHammerHardness);
-    performance.pianoResonance = juce::jlimit(0.0f, 1.0f, performance.pianoResonance);
-    performance.duplexResonance = juce::jlimit(0.0f, 1.0f, performance.duplexResonance);
 
     model.applyPerformanceSettingsView(performance);
 }
@@ -402,22 +415,23 @@ bool SettingsStore::writeNow(const SettingsModel& m) {
     f.setValue(kKeyS, m.adsrSustain);
     f.setValue(kKeyR, m.adsrRelease);
     f.setValue(kKeyBuiltinTone, static_cast<int>(m.builtinTone));
-    f.setValue(kKeyPianoBrightness, m.pianoBrightness);
-    f.setValue(kKeyPianoHammerHardness, m.pianoHammerHardness);
-    f.setValue(kKeyHammerVoicing, juce::JSON::toString(devpiano::audio::hammerVoicingToVar(m.hammerVoicing), false));
-    f.setValue(kKeyPianoResonance, m.pianoResonance);
-    f.setValue(kKeyPianoLidPosition, static_cast<int>(m.lidPosition));
-    f.setValue(kKeyTouchVelocityCurve, static_cast<int>(m.touchVelocityCurve));
-    f.setValue(kKeyUnaCorda, m.unaCorda);
-    f.setValue(kKeyTemperament, static_cast<int>(m.temperament));
-    f.setValue(kKeyReferencePitchA4, m.referencePitchA4);
-    f.setValue(kKeySoundPerspective, static_cast<int>(m.soundPerspective));
-    f.setValue(kKeyReverbSpace, static_cast<int>(m.reverbSpace));
-    f.setValue(kKeyReverbWet, m.reverbWet);
-    f.setValue(kKeyPedalNoiseLevel, m.pedalNoiseLevel);
-    f.setValue(kKeyFeltAgeingAmount, m.feltAgeingAmount);
-    f.setValue(kKeyStretchTuningEnabled, m.stretchTuningEnabled);
-    f.setValue(kKeyDuplexResonance, m.duplexResonance);
+    writeAcousticDouble(f, PianoAcousticId::brightness, m.pianoBrightness);
+    writeAcousticDouble(f, PianoAcousticId::hammerHardness, m.pianoHammerHardness);
+    f.setValue(acousticSettingsKey(PianoAcousticId::hammerVoicing),
+               juce::JSON::toString(devpiano::audio::hammerVoicingToVar(m.hammerVoicing), false));
+    writeAcousticDouble(f, PianoAcousticId::resonance, m.pianoResonance);
+    writeAcousticEnum(f, PianoAcousticId::lidPosition, static_cast<int>(m.lidPosition));
+    writeAcousticEnum(f, PianoAcousticId::touchVelocityCurve, static_cast<int>(m.touchVelocityCurve));
+    writeAcousticBool(f, PianoAcousticId::unaCorda, m.unaCorda);
+    writeAcousticEnum(f, PianoAcousticId::temperament, static_cast<int>(m.temperament));
+    writeAcousticDouble(f, PianoAcousticId::referencePitchA4, m.referencePitchA4);
+    writeAcousticEnum(f, PianoAcousticId::soundPerspective, static_cast<int>(m.soundPerspective));
+    writeAcousticEnum(f, PianoAcousticId::reverbSpace, static_cast<int>(m.reverbSpace));
+    writeAcousticDouble(f, PianoAcousticId::reverbWet, m.reverbWet);
+    writeAcousticDouble(f, PianoAcousticId::pedalNoiseLevel, m.pedalNoiseLevel);
+    writeAcousticDouble(f, PianoAcousticId::feltAgeingAmount, m.feltAgeingAmount);
+    writeAcousticBool(f, PianoAcousticId::stretchTuningEnabled, m.stretchTuningEnabled);
+    writeAcousticDouble(f, PianoAcousticId::duplexResonance, m.duplexResonance);
     f.setValue(kKeyLayersEnabled, m.layers.enabled);
     f.setValue(kKeyLayersPianoEnabled, m.layers.pianoEnabled);
     f.setValue(kKeyLayersPluginEnabled, m.layers.pluginEnabled);
