@@ -6,7 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-01
+
 ### Fixed
+
+- **Reversed Flex Ideal-Size Measurement** — normalize row-reverse, column-reverse and wrap-reverse in the dummy layout used for intrinsic sizing, so reversed items measure their content instead of the maximal constraint. Covered by an in-memory geometry regression comparing forward and reversed directions.
 
 - **Settings Save Button Visibility** — measure the settings panel content height through JIVE instead of the fixed 1980px constant. Adding the Polyphony row had pushed the final save-action row to zero height and hid the Save button; future settings rows now expand the scroll content automatically.
 
@@ -18,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **Piano Acoustic Parameter Descriptor Table** — route the 16 acoustic parameters through one metadata table carrying storage keys, defaults, ranges, locale keys and display units. Settings, presets, Takes, WAV export and the acoustic probe now share the same clamp and display conversion, so out-of-range or non-finite values collapse to the descriptor bounds and percent sliders keep the historic half-step rounding. Committed key names and preset file shape are unchanged; invalid enum or anchor values are still rejected.
+
+- **Dual-Platform Zero-Warning Gate** — eliminate all project-source compiler warnings on Clang and MSVC and enable `-Werror` / `/WX` with `external:W0` for submodule headers. The gate is scoped to `source/`; third-party headers keep their own diagnostics.
 
 - **JUCE 9.0.6 Upgrade** — move the JUCE submodule from 9.0.4 to 9.0.6. The release adds malformed-input limits for JSON, XML, ValueTree, ZIP, PNG, GIF, WAV and AIFF data; fixes a VST3 `IContextMenu` null dereference, plug-in initiated editor resizes and VST3 scaling; repairs X11 window ordering, Direct2D rendering and Windows file path handling; and updates HarfBuzz to 15.0.0. The breaking APIs in this range (native message boxes, `createNewPeer`, `DropShadower`, `AlertWindow` overrides) have no consumers here, so no project source changed. Layout golden geometry and the full test suite pass unchanged.
 
