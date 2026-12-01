@@ -11,6 +11,11 @@ namespace {
     return { descriptor.mainUiControlId.data(), descriptor.mainUiControlId.size() };
 }
 
+[[nodiscard]] juce::String mainKnobLabelId(devpiano::audio::PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.mainLabelControlId.data(), descriptor.mainLabelControlId.size() };
+}
+
 [[nodiscard]] juce::String mainKnobLabel(devpiano::audio::PianoAcousticId id) {
     const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
     return { descriptor.mainLocaleKey.data(), descriptor.mainLocaleKey.size() };
@@ -367,13 +372,13 @@ juce::ValueTree makeControlsPanelTree() {
     knobsRow.setProperty("height", 72, nullptr);
     knobsRow.setProperty("justify-content", "space-around", nullptr);
     knobsRow.setProperty("margin", "0 0 4 0", nullptr);
-    const auto makePianoKnob = [&makeKnob](devpiano::audio::PianoAcousticId id, const char* labelId) {
-        return makeKnob(mainKnobId(id), labelId, TRANS(mainKnobLabel(id)));
+    const auto makePianoKnob = [&makeKnob](devpiano::audio::PianoAcousticId id) {
+        return makeKnob(mainKnobId(id), mainKnobLabelId(id), TRANS(mainKnobLabel(id)));
     };
     knobsRow.appendChild(makeKnob("volume-knob", "volume-label", TRANS("Volume")), nullptr);
-    knobsRow.appendChild(makePianoKnob(devpiano::audio::PianoAcousticId::brightness, "brightness-label"), nullptr);
-    knobsRow.appendChild(makePianoKnob(devpiano::audio::PianoAcousticId::hammerHardness, "hardness-label"), nullptr);
-    knobsRow.appendChild(makePianoKnob(devpiano::audio::PianoAcousticId::resonance, "resonance-label"), nullptr);
+    knobsRow.appendChild(makePianoKnob(devpiano::audio::PianoAcousticId::brightness), nullptr);
+    knobsRow.appendChild(makePianoKnob(devpiano::audio::PianoAcousticId::hammerHardness), nullptr);
+    knobsRow.appendChild(makePianoKnob(devpiano::audio::PianoAcousticId::resonance), nullptr);
     knobsRow.appendChild(makeKnob("attack-knob", "attack-label", TRANS("Attack")), nullptr);
     knobsRow.appendChild(makeKnob("decay-knob", "decay-label", TRANS("Decay")), nullptr);
     knobsRow.appendChild(makeKnob("sustain-knob", "sustain-label", TRANS("Sustain")), nullptr);
@@ -678,15 +683,6 @@ void refreshTitles(::jive::GuiItem& root) {
         { "adsr-card", "ADSR Card" },
         { "adsr-curve-title", "ADSR Curve" },
         { "knobs-row", "Knobs Row" },
-        { "brightness-knob", "Brightness" },
-        { "brightness-knob-wrap", "Brightness" },
-        { "brightness-label", "Brightness" },
-        { "hardness-knob", "Hammer" },
-        { "hardness-knob-wrap", "Hammer" },
-        { "hardness-label", "Hammer" },
-        { "resonance-knob", "Resonance" },
-        { "resonance-knob-wrap", "Resonance" },
-        { "resonance-label", "Resonance" },
         { "volume-knob", "Volume" },
         { "volume-knob-wrap", "Volume" },
         { "attack-knob", "Attack" },
@@ -719,6 +715,26 @@ void refreshTitles(::jive::GuiItem& root) {
     for (const auto& t : titles) {
         if (auto* item = ::jive::findItemWithID(root, t.id)) {
             item->state.setProperty("title", TRANS(t.key), nullptr);
+        }
+    }
+
+    // Piano acoustic knobs take their ids and locale keys from the descriptor
+    // table, so a retranslated or renamed knob needs no edit here.
+    for (const auto& descriptor : devpiano::audio::pianoAcousticDescriptors) {
+        if (descriptor.mainUiControlId.empty() || descriptor.mainLocaleKey.empty()) {
+            continue;
+        }
+        const auto knobId = juce::String(descriptor.mainUiControlId.data(), descriptor.mainUiControlId.size());
+        const auto title = TRANS(juce::String(descriptor.mainLocaleKey.data(), descriptor.mainLocaleKey.size()));
+        for (const auto& nodeId :
+             { knobId, knobId + "-wrap",
+               juce::String(descriptor.mainLabelControlId.data(), descriptor.mainLabelControlId.size()) }) {
+            if (nodeId.isEmpty()) {
+                continue;
+            }
+            if (auto* item = ::jive::findItemWithID(root, nodeId)) {
+                item->state.setProperty("title", title, nullptr);
+            }
         }
     }
 }

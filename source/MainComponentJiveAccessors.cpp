@@ -27,6 +27,16 @@ namespace {
     return devpiano::audio::pianoAcousticDescriptor(id).defaultValue;
 }
 
+[[nodiscard]] juce::String mainKnobLabelId(devpiano::audio::PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.mainLabelControlId.data(), descriptor.mainLabelControlId.size() };
+}
+
+[[nodiscard]] juce::String mainKnobLabel(devpiano::audio::PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return TRANS(juce::String(descriptor.mainLocaleKey.data(), descriptor.mainLocaleKey.size()));
+}
+
 /// Ellipsise a string to fit `maxWidth` pixels of the 14 pt UI font.
 ///
 /// JIVE's TextComponent paints its AttributedString without clipping, so a
@@ -507,9 +517,11 @@ void MainComponent::refreshControlsTexts() {
     viewHost.setText("sustain-label", TRANS("Sustain"));
     viewHost.setText("release-label", TRANS("Release"));
     viewHost.setText("tone-label", TRANS("Tone"));
-    viewHost.setText("brightness-label", TRANS("Brightness"));
-    viewHost.setText("hardness-label", TRANS("Hammer"));
-    viewHost.setText("resonance-label", TRANS("Resonance"));
+    for (const auto id :
+         { devpiano::audio::PianoAcousticId::brightness, devpiano::audio::PianoAcousticId::hammerHardness,
+           devpiano::audio::PianoAcousticId::resonance }) {
+        viewHost.setText(mainKnobLabelId(id), mainKnobLabel(id));
+    }
     viewHost.setText("preset-card-title", TRANS("Performance Preset"));
     viewHost.setText("adsr-curve-title", TRANS("ADSR Curve"));
     viewHost.setText("transport-card-title", TRANS("Transport Controls"));
