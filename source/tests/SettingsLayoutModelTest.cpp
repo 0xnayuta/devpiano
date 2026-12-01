@@ -156,7 +156,8 @@ private:
         const auto measure = [this](juce::ValueTree tree) -> std::pair<int, int> {
             devpiano::ui::ViewHost host;
             host.registerDefaultComponents();
-            expect(host.loadLayout(tree, true));
+            // tree 只在此处消费一次，直接移入避免按值参数的额外拷贝。
+            expect(host.loadLayout(std::move(tree), true));
             host.fitToContent(680);
 
             auto* root = host.getRootComponent();
