@@ -278,7 +278,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 注意：
 
-- 新版本条目追加在 `# Changelog` 标题下方、旧版本之上（最新版本在最顶部）。
+- `# Changelog`、Keep a Changelog 声明与 `## [Unreleased]` 保持在文件最顶部；新版本发布时把 `## [Unreleased]` 提升为 `## [X.Y.Z] - YYYY-MM-DD`，并在声明下方新增空的 `## [Unreleased]`（最新版本在 `[Unreleased]` 之下、旧版本之上）。
 - 只描述本版本变化和已知问题。
 - 不复制长期路线图内容。
 - 不把未实现能力写成已实现能力。

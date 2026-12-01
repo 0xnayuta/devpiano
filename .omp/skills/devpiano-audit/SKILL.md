@@ -7,6 +7,7 @@ description: 对 devpiano 项目执行只读代码质量审计——动态覆盖
 
 > 触发本 skill 后：对 devpiano 项目执行一次全面、可复核的代码质量审计，复制 `docs/audit/AUDIT-000-audit-template.md` 后填写 `docs/audit/AUDIT-XXX-code-quality-audit-<日期>.md`。**本报告第 8 章是唯一状态源**，第 0 章看板、结论与修复路线图必须与之对应。
 > **只读审计**：不修改源码、ADR、既有文档或历史报告。仅允许新增本次审计报告、生成构建缓存及隔离的验证产物；修复另开迭代。
+> 规则优先级：与 `AGENTS.md` 冲突时以 `AGENTS.md` 为准；本 skill 只补充审计流程与模板。
 
 ## 背景（必读）
 
@@ -31,7 +32,8 @@ description: 对 devpiano 项目执行只读代码质量审计——动态覆盖
 1. **基线与平台门禁**（记录到模板 4.1）：
    - 默认流程以 [quickstart](../../../docs/guides/quickstart.md) 和 [WSL / Windows 工作流](../../../docs/guides/wsl-windows-msvc-workflow.md) 为准；先运行 `./scripts/dev.sh self-check` 并确认验证数据隔离。
    - WSL 主树默认仅用 `./scripts/dev.sh wsl-build --configure-only` 刷新编译数据库，不把 configure 成功记为软件构建通过。
-   - 三闸门：`./scripts/dev.sh win-build` 完成镜像树 **Debug** 构建；按 quickstart 的 **Windows Debug 单元测试**流程配置、构建并执行镜像测试；`./scripts/dev.sh format --check` 检查零差异。报告填写实际命令、工作目录与执行范围，不将默认选择的测试称为全部已写测试。
+   - 三闸门：`./scripts/dev.sh win-build` 完成镜像树 **Debug** 构建；`./scripts/dev.sh win-test` 配置、构建并执行镜像测试；`./scripts/dev.sh format --check` 检查零差异。报告填写实际命令、工作目录与执行范围，不将默认选择的测试称为全部已写测试。
+   - 零警告口径以 ADR-018 为准：Clang 使用 `-Werror`、MSVC 使用 `/WX`，子模块头经 `external:W0` 排除；退出码 0 不等于项目源零警告，仍需区分项目源与外部头的诊断来源。
    - 全面审计/迭代边界由主审统一执行一次 `./scripts/dev.sh tidy --all`，记录项目诊断与退出码；不可用时说明。禁止自动 `--fix`、逐文件例行检查及用 shell `source/**/*.cpp` 代替完整清单。
    - 完整 WSL 构建/测试仅在用户明确要求额外跨平台验证时执行，并说明与日常流程的区别；Release 不默认执行。
    - 结果按实际填写通过/失败/未执行/受限。命令 exit 0 不等于零警告、完整测试覆盖或消费者契约已验证；任一失败先定位记录，不在审计中修复。

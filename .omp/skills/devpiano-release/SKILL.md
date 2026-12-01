@@ -7,6 +7,7 @@ description: devpiano 官方正式发布与打包工作流——智能对比上�
 
 > 用途：编排 devpiano 正式版本发布（Release）的全自动化工作流——从 Git 增量拓扑中自动感知提交变化、智能推导目标版本号、起草结构化 Changelog，到双平台生产构建、冒烟验证、打包归档、两步走 CI 绿灯守卫与 Git Annotated Tag 推送。
 > 核心依据：[`docs/guides/release-workflow.md`](docs/guides/release-workflow.md)。
+> 规则优先级：与 `AGENTS.md` 冲突时以 `AGENTS.md` 为准；Release 构建与 Linux 本地构建只在用户明确要求时执行。
 > 安全铁律：**必须在主分支（main）纯净工作树上执行；正式发布产物必须使用 Release 构建；推送 tag 前必须先推 main 验证 CI 绿灯；创建的 Git Tag 必须在用户最终明确授权后方可推送到远程仓库**。
 
 ---
@@ -69,6 +70,9 @@ if [ -n "$LAST_TAG" ]; then
 else
     git log --oneline -30
 fi
+
+# 3. 提取纯版本号（去掉 v 前缀；无 tag 时按 0.0.0 起步）
+VERSION="${LAST_TAG#v}"
 ```
 
 ### 1.2 SemVer 自动推导决策表
@@ -144,7 +148,7 @@ Stage 6: 两步走安全推送门禁 (Push main ──► Wait CI Green ──�
 1. 询问用户是否同意推荐的版本号与 Changelog 草稿内容；
 2. 收到用户确认后（或根据用户调整意见微调后）：
    - 使用 `edit` 工具将 `CMakeLists.txt` 中的 `project(devpiano VERSION ...)` 更新为 `VERSION`；
-   - 使用 `edit` 工具将生成的 `## [X.Y.Z] - YYYY-MM-DD` 区块插入到 `CHANGELOG.md` 顶部（紧随 `# Changelog` 规范声明之后）；
+   - 使用 `edit` 工具整理 `CHANGELOG.md`：把 `## [Unreleased]` 下已完成的变更整理为该区块内容；发布时将该标题提升为 `## [X.Y.Z] - YYYY-MM-DD`，并在 `# Changelog` 规范声明下方新增一个空的 `## [Unreleased]`；`# Changelog` 标题与 Keep a Changelog 声明始终保持在文件最顶部；
 3. 刷新 WSL 编译配置：
    ```bash
    ./scripts/dev.sh wsl-build --configure-only
@@ -172,6 +176,7 @@ git status --short
 # 若修改了 CMakeLists.txt 版本号且怀疑缓存未捕获，显式重配构建：
 ./scripts/dev.sh win-build --release --reconfigure
 ```
+- `--reconfigure` 会先经过 clean guard。构建目录含 `phase-experiment*` 等非构建资产时会被拒绝；此时用 `--allow-non-build-assets`，或手动删除 `CMakeCache.txt` 与 `CMakeFiles`（保留证据目录）后重新构建。
 - 确认同步成功，MSVC 顺利编译链接出生产级 `DevPiano.exe`；
 - 终端确认输出 `MSVC validation build completed successfully`。
 
@@ -185,12 +190,18 @@ git status --short
 - **自检清单**：
   - [ ] 双击应用秒级启动，主窗口自适应居中；
   - [ ] 默认物理建模钢琴发声正常，按键无杂音爆音；
+  - [ ] 设置面板复音 12/16/20/24 切换生效，声学滑块显示单位与数值正常；
+  - [ ] Piano 风格（Standard / NY Steinway D Classical）与房间混响切换正常；
+  - [ ] 中英文切换后主窗口与设置标题刷新；
   - [ ] 电脑键盘弹奏（A/S/D/F）与 88 键虚拟键盘高亮正常；
   - [ ] VST3 扫描、加载、Editor 打开无崩溃；
   - [ ] 演奏录制、回放与离线导出 WAV 生成正常；
+  - [ ] Piano + VST3 双层导出成功，缺少插件时明确失败且不覆盖原目标；
   - [ ] 退出应用无挂起、无崩溃提示。
 
-#### 4.2 Linux 本地构建与冒烟验证（可选但推荐）
+#### 4.2 Linux 本地构建与冒烟验证（仅用户明确要求时）
+
+- 默认发布只验证 Windows；`build-wsl-clang-release` 与 Linux 打包在用户明确要求时执行。
 
 - **本地开发验证命令**：
   ```bash
@@ -230,7 +241,7 @@ git status --short
 
 ```bash
 git add CMakeLists.txt CHANGELOG.md
-git commit -m "chore(release): prepare release v${VERSION}"
+git commit -m "chore: prepare release v${VERSION}"
 git push origin main
 ```
 
@@ -263,11 +274,19 @@ git push origin ${TAG}
 ### 3.1 备用方案：GitHub CLI (`gh`) 本地直传发布
 
 若 GitHub Actions 因云端故障不可用，或需离线发布本地打包产物，可使用备用 CLI 通道：
+
 ```bash
+# 0. 先提取当前版本段作为 release notes，避免把整个历史 CHANGELOG 挂上去
+#    （package_release.sh 打印的 --notes-file CHANGELOG.md 会包含全部历史版本）
+awk -v hdr="## [${VERSION}]" '
+  index($0, hdr) == 1 { on = 1 }
+  on && /^## \[/ && index($0, hdr) != 1 { exit }
+  on' CHANGELOG.md > "dist/v${VERSION}/release-notes.md"
+
 # 1. 创建 GitHub Release 并挂载 Windows 产物
 gh release create "${TAG}" \
   --title "DevPiano ${TAG}" \
-  --notes-file "CHANGELOG.md" \
+  --notes-file "dist/v${VERSION}/release-notes.md" \
   "dist/v${VERSION}/DevPiano-${TAG}-win-x64.zip" \
   "dist/v${VERSION}/DevPiano-${TAG}-win-x64.sha256"
 

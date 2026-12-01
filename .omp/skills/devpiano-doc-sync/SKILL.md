@@ -7,6 +7,7 @@ description: 对 devpiano 项目执行代码与 Markdown 文档的一致性审�
 
 > 触发时机：每个重大开发阶段（Phase）结束、重大重构合并至主干后，或用户明确要求检查文档与代码一致性时。
 > 核心原则：**以“当前真实代码”为唯一事实源（Source of Truth）**，全面排查并更新落后、过时的 Markdown 文档内容；贯彻**“保留物理/业务契约，弱化工程统计度量”**防漂移准则；**修改默认保留在本地工作区（Unstaged），严禁未经用户明确确认直接提交**。
+> 规则优先级：与 `AGENTS.md` 冲突时以 `AGENTS.md` 为准；本 skill 只补充文档审计流程与检查清单。
 
 ---
 
@@ -15,8 +16,10 @@ description: 对 devpiano 项目执行代码与 Markdown 文档的一致性审�
 ### 1.1 必须审计与对齐的现行文档（Active Docs）
 
 1. **项目门户与总览**：
-   - `README.md`（中文自述）与 `README_en.md`（英文自述）：特性矩阵、架构定位、测试命令与构建指南。
+   - `README.md`（中文自述）与 `README_en.md`（英文自述）：能力概览与音频拓扑（Mermaid）、架构定位、测试命令与构建指南。
    - `docs/README.md`：文档中心总入口、三闸门基线说明、推荐阅读指引与 ADR 索引。
+   - `AGENTS.md`：项目边界、目录职责、构建门禁与文档维护规则；核对版本号、命令与当前脚本一致。
+   - `CHANGELOG.md`：`[Unreleased]` 是否覆盖本轮用户可见行为；`# Changelog` 标题与 Keep a Changelog 结构。
 2. **核心规范与系统架构 (`docs/reference/`)**：
    - `docs/reference/project-scope.md`：项目定位、核心能力（发声引擎、输入、录制、UI）与明确非目标。
    - `docs/reference/architecture.md`：最新源码分层、模块职责（Audio/Input/Midi/Plugin/Recording/Export/Layout/Settings/UI/Locale）、DSP 拓扑图与主数据流。
@@ -25,18 +28,18 @@ description: 对 devpiano 项目执行代码与 Markdown 文档的一致性审�
 3. **功能特性与专项说明 (`docs/reference/features/`)**：
    - `builtin-piano-synthesis.md`：7 大声学系统、88 键参数表、DSP 拓扑结构、外部控制接口与物理声学测试套件。
    - `performance-presets.md`：`.devpiano.preset` JSON 规范（尤其是 `"acoustics"` 节点）、CRUD 编排流与向后兼容。
-   - `performance-persistence.md`：`.devpiano` 原生演奏录制文件格式规范（Schema v2）。
+   - `performance-persistence.md`：`.devpiano` 原生演奏录制文件格式规范（当前 v4）。
    - `plugin-offline-rendering.md`：`RenderPipeline`、`WavExportOptions` 声学参数 1:1 对齐与 `RoomReverbEngine` 离线挂载。
    - `declarative-ui-and-theming.md`：JIVE 声明式 UI 运行时（已内化）、`ViewHost` 统一宿主门面、主窗口布局树与 `SettingsLayoutModel` 6 大卡片排版。
    - `internationalization.md`：`LocaleManager` 机制与 `zh_CN.loc` 翻译规范及典型词条。
    - `fixture-inventory.md`：MIDI/Performance 测试夹具清单及其与自动化单元测试的集成。
    - `keyboard-mapping.md`、`midi-channel-matrix.md`、`midi-file-import.md`、`per-key-customization.md`、`plugin-hosting.md`、`recording-playback.md` 等。
 4. **已知问题与工程指南 (`docs/issues/` & `docs/guides/`)**：
-   - `docs/issues/known-issues.md`：沉淀最新迭代/PR 审查中发现并修复的高价值物理/逻辑缺陷的回归线索与关联测试。
-   - `docs/guides/quickstart.md`、`development.md`、`troubleshooting.md`、`wsl-windows-msvc-workflow.md`、`release-workflow.md`。
+   - `docs/issues/known-issues.md`：沉淀最新评审/审计中发现并修复的高价值物理/逻辑缺陷的回归线索与关联测试。
+   - `docs/guides/quickstart.md`、`development.md`、`troubleshooting.md`、`wsl-windows-msvc-workflow.md`、`release-workflow.md`、`windows-mcp-omp.md`。
 5. **决策记录与路线图 (`docs/decisions/` & `docs/roadmap/`)**：
-   - `docs/decisions/README.md`：核对 ADR 编号完整性（当前至 ADR-014）。
-   - `docs/roadmap/roadmap.md` & `current-iteration.md`：确认阶段完成状态、日期与交付描述一致性。
+   - `docs/decisions/README.md`：枚举 `docs/decisions/` 实际 ADR 并与索引核对，不固定编号上限或表行数。
+   - `docs/roadmap/roadmap.md` & `current-iteration.md`：确认阶段完成状态、日期与交付描述一致性；`docs/roadmap/README.md` 的目录职责与实际文件一致。
 
 ### 1.2 严格排除与禁止修改的目录（Forbidden Scope）
 
@@ -70,9 +73,9 @@ description: 对 devpiano 项目执行代码与 Markdown 文档的一致性审�
 
 以下指标属于物理现实、声学模型、协议规范与 SLA 承诺，**必须 100% 保持精准数值**：
 1. **键盘与物理规范**：88 键（A0 ~ C8，MIDI 21 ~ 108）、52 白键 + 36 黑键；
-2. **声学物理参数**：16 峰正交云杉木物理模态（48Hz ~ 2250Hz）、4.2kHz 云杉木高频截止、纵波声速 $5100\text{ m/s}$、起音瞬态 $3\text{ ms}$、房间混响预设时间常数（Studio 0.6 s / Chamber 1.5 s / Concert Hall 2.4 s）；
+2. **声学物理参数**：24 峰正交云杉木物理模态（48Hz ~ 2250Hz；Phase 46-1 由 16 增至 24）、4.2kHz 云杉木高频截止、纵波声速 $5100\text{ m/s}$、木质敲击瞬态（3 个短模，约 1.6–5.4 kHz、4–10 ms）、房间混响设计目标（Studio 0.6 s / Chamber 1.5 s / Concert Hall 2.4 s；8 线 FDN 后的实测 Schroeder T30 见归档，不把目标当测量）；
 3. **协议与业务规范**：16 通道 MIDI 矩阵、全局调号范围（-7 .. +7 半音）、回放倍速（0.50x ~ 2.00x）、标准 MIDI Type 1 分辨率（960 PPQ）、参数归一化范围 `[0.0, 1.0]`、A4 基准基频调节范围 `400.0 ~ 480.0 Hz`、防抖写入间隔 `300ms`；
-4. **硬实时硬性 SLA**：8 复音齐奏单核 CPU $\le 0.7\%$、零堆内存分配（No malloc）、零锁（No Lock）、零实时三角函数（0 `std::sin`）。
+4. **硬实时硬性 SLA**：8 复音齐奏单核 CPU $\le 0.7\%$（历史长期目标；当前默认 16 复音，可配置 12/16/20/24）、零堆内存分配（No malloc）、零锁（No Lock）、零实时三角函数（0 `std::sin`）。
 
 ---
 
@@ -103,7 +106,7 @@ description: 对 devpiano 项目执行代码与 Markdown 文档的一致性审�
 ### Step 4: 质量门禁与回归验证 (Gate Verification)
 
 1. 执行代码与文档格式检查：`./scripts/dev.sh format --check`；
-2. 执行全量自动化单元测试：`./scripts/dev.sh test`；
+2. 执行 Windows 镜像 CTest：`./scripts/dev.sh win-test`（`./scripts/dev.sh test` 仅用于 Linux CI，本地 WSL 主树不运行）；
 3. 确保文档更新过程中未意外误触任何业务代码或破坏构建。
 
 ### Step 5: 交付汇总与等待确认 (Report & Confirmation)
