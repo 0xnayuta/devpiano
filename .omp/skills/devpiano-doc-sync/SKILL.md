@@ -33,7 +33,7 @@ description: 对 devpiano 项目执行代码与 Markdown 文档的一致性审�
    - `keyboard-mapping.md`、`midi-channel-matrix.md`、`midi-file-import.md`、`per-key-customization.md`、`plugin-hosting.md`、`recording-playback.md` 等。
 4. **已知问题与工程指南 (`docs/issues/` & `docs/guides/`)**：
    - `docs/issues/known-issues.md`：沉淀最新迭代/PR 审查中发现并修复的高价值物理/逻辑缺陷的回归线索与关联测试。
-   - `docs/guides/quickstart.md`、`development.md`、`troubleshooting.md`、`wsl-windows-msvc-workflow.md`、`release-workflow.md`、`pr-agent.md`。
+   - `docs/guides/quickstart.md`、`development.md`、`troubleshooting.md`、`wsl-windows-msvc-workflow.md`、`release-workflow.md`。
 5. **决策记录与路线图 (`docs/decisions/` & `docs/roadmap/`)**：
    - `docs/decisions/README.md`：核对 ADR 编号完整性（当前至 ADR-014）。
    - `docs/roadmap/roadmap.md` & `current-iteration.md`：确认阶段完成状态、日期与交付描述一致性。
