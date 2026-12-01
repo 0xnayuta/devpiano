@@ -252,10 +252,12 @@ if [[ ${PACKAGE_LINUX} -eq 1 ]]; then
   printf '  2. Create git tag and push:\n'
   printf '     git tag -a %s -m "Release %s"\n' "${TAG}" "${TAG}"
   printf '     git push origin main && git push origin %s\n' "${TAG}"
-  printf '  3. Create GitHub Release (release.yml uploads both win-x64 zip and linux-x64 tar.gz):\n'
+  printf '  3. Extract the current version section for release notes:\n'
+  printf '     sed -n "/^## \\[%s\\]/,/^## \\[/p" CHANGELOG.md | sed "\\$d" > release-notes.md\n' "${TAG#v}"
+  printf '  4. Create GitHub Release (release.yml uploads both win-x64 zip and linux-x64 tar.gz):\n'
   printf '     gh release create "%s" \\\n' "${TAG}"
   printf '       --title "DevPiano %s" \\\n' "${TAG}"
-  printf '       --notes-file "%s/CHANGELOG.md" \\\n' "${ROOT_DIR}"
+  printf '       --notes-file "release-notes.md" \\\n'
   printf '       "%s/%s" \\\n' "${DIST_DIR}" "${ARCHIVE_FILENAME}"
   printf '       "%s/%s"\n\n' "${DIST_DIR}" "${SHA_FILENAME}"
 else
@@ -263,10 +265,12 @@ else
   printf '  2. Create git tag and push:\n'
   printf '     git tag -a %s -m "Release %s"\n' "${TAG}" "${TAG}"
   printf '     git push origin main && git push origin %s\n' "${TAG}"
-  printf '  3. Create GitHub Release:\n'
+  printf '  3. Extract the current version section for release notes:\n'
+  printf '     sed -n "/^## \\[%s\\]/,/^## \\[/p" CHANGELOG.md | sed "\\$d" > release-notes.md\n' "${TAG#v}"
+  printf '  4. Create GitHub Release:\n'
   printf '     gh release create "%s" \\\n' "${TAG}"
   printf '       --title "DevPiano %s" \\\n' "${TAG}"
-  printf '       --notes-file "%s/CHANGELOG.md" \\\n' "${ROOT_DIR}"
+  printf '       --notes-file "release-notes.md" \\\n'
   printf '       "%s/%s" \\\n' "${DIST_DIR}" "${ZIP_FILENAME}"
   printf '       "%s/%s"\n\n' "${DIST_DIR}" "${SHA_FILENAME}"
 fi
