@@ -59,6 +59,10 @@
 
 - **Piano Mechanical Transient Gain** — decouple hammer and damper transients from `unisonScale` and the string register curve; a shallow independent mechanical curve keeps A0/C8 action noise present while removing the C3/C4 click boost.
 
+### Removed
+
+- **PR-Agent AI Review Workflow** — PR review now happens locally before a branch is pushed, so the GitHub-side reviewer no longer earns its API cost. Delete `.github/workflows/pr-agent.yml`, the repository-level `.pr_agent.toml` that only that workflow read, and `docs/guides/pr-agent.md`; drop the corresponding index and roadmap references. The repository secret `KIOSAPI_API_KEY` and any required-check entry must be removed from the GitHub repository settings separately. Historical release notes below keep their original wording.
+
 ## [1.5.0] - 2026-10-25
 
 ### Added

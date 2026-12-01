@@ -24,7 +24,6 @@
 - [`guides/troubleshooting.md`](guides/troubleshooting.md)：WSL / Windows 镜像构建常见问题排查。
 - [`guides/windows-mcp-omp.md`](guides/windows-mcp-omp.md)：Windows 原生 GUI 自动化（windows-mcp × OMP）的接入架构、审批矩阵、cwd 约束、失败处理与升级回滚。
 - [`guides/release-workflow.md`](guides/release-workflow.md)：Windows/Linux 正式 release、tag 与双平台打包 checklist。
-- [`guides/pr-agent.md`](guides/pr-agent.md)：PR-Agent AI 代码审查工作流配置、命令与排障。
 
 **工程三闸门基线**：
 - **格式化**：`.clang-format`（WebKit 规范），`./scripts/dev.sh format --check`
