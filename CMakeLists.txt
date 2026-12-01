@@ -284,6 +284,7 @@ target_sources(devpiano PRIVATE
     source/UI/DevPianoLookAndFeel.cpp
     source/UI/DevPianoLookAndFeel.h
     source/Settings/SettingsModel.h
+    source/Settings/PianoAcousticParameterMapping.h
     source/Settings/AppStateBuilder.cpp
     source/Settings/AppStateBuilder.h
     source/UI/CustomKeyboard.cpp
@@ -552,7 +553,6 @@ if (BUILD_TESTS)
         source/Settings/SettingsSerialization.h
         source/Settings/SettingsModel.h
         source/Settings/PianoAcousticParameterMapping.h
-        source/Audio/PianoAcousticParameterDescriptors.h
         source/UI/KeyboardTypes.h
         source/UI/RecordingTypes.h
         source/UI/PluginPanelStateBuilder.cpp
