@@ -49,6 +49,28 @@ devpiano 使用按 [ADR-014](../../decisions/ADR-014-internalize-ui-infrastructu
 - **Flex gap**：只产生相邻项之间的间距，不追加首尾间距；绑定色板的 220 px 宽度精确容纳 8 个色块、7 个间距与 Clear 按钮。
 - **不引入的上游规则**：不全局执行 `minWidth=width` / `minHeight=height`，不覆盖 controls-panel 与 keyboard-area 的显式 min/max；不恢复动态 DOM、外部样式热重载或声明式事件入口。
 
+### 1.3 上游 JIVE 跟踪口径
+
+内化基线是 JIVE `main` 分支提交 `89d5787`（`v1.3.0-29`）；Phase 39.5 又从 `v2` 分支 `e25b4d5` 选择性移植了 Property/Object、布局项缓存与 TextLayout 缓存。此后上游把 v2 重构合并回 `main` 并发布 2.0.2，但 `v2.0.0..main` 的源码差异只有 `jive_Shadow.cpp` 的 14 行负偏移解析，而本项目没有 Shadow 实现。
+
+双方已在样式系统、选择器、控件集与外部源/热重载四个层面结构性分叉，因此**不跟随上游版本号，只按已确认的缺陷或真实需求摘取补丁**。摘取前必须对照当前闭包实现，不能整文件替换。
+
+已摘取：
+
+| 上游提交 | 内容 | 本项目防护 |
+| --- | --- | --- |
+| `11365fa` / `8c4a682` | 理想尺寸测量时把 `row-reverse`、`column-reverse`、`wrap-reverse` 归一到正向 | `JiveCoreValuesTest::testReversedFlexMeasuresIntrinsicSize` |
+
+明确不吸收：
+
+- Block item 的 `anchor` 属性（`14be1a4`）：本项目保留 `centre-x`/`centre-y`，且业务布局只用 flex/grid。
+- Button 默认尺寸与 checkbox 默认可切换（`0fbc64c`、`c8b4b7c`）：会改变既有布局，且本项目没有 checkbox 控件。
+- Shadow 修复系列（`81212bc` 等）与 `jive_Icon`/`LookAndFeel`/themes：本项目没有对应实现，样式由 `DesignTokens` + `StyleCatalog` 承担。
+- JSON 样式表、`@import`、占位符、模板与热重载（`9de3d85` 等）：本项目使用纯 C++ 声明式布局。
+- 全局 `minWidth=width` clamp（`6e861db`）：会破坏 controls-panel 的显式收缩范围，见 §1.2 的"不引入的上游规则"。
+- 错误报告框架（`97e32be`）：依赖已剔除的 `jive_SourceFile`；等出现真实诊断需求再评估。
+- 过渡可见性修复（`beaa865`）：当前生产样式没有 `transition` 定义；启用动画时再补。
+
 ---
 
 ## 2. JIVE 声明式布局体系

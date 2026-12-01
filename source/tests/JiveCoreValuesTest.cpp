@@ -34,6 +34,7 @@ public:
         testBlockCoordinateExclusivity();
         testPassiveDispatchThroughSetProperty();
         testFlexGapFillsBindingPalette();
+        testReversedFlexMeasuresIntrinsicSize();
         testFlexItemCacheInvalidation();
         testTextMeasurementReflowsFlexItem();
         testTextLayoutCacheReuse();
@@ -254,6 +255,40 @@ private:
         expectEquals(clearBounds.getX() - lastSwatchBounds.getRight(), 4, "one gap between the last swatch and Clear");
         expectEquals(clearBounds.getWidth(), 44);
         expectEquals(clearBounds.getRight(), palette->getWidth(), "Clear must end at the palette edge");
+    }
+
+    void testReversedFlexMeasuresIntrinsicSize() {
+        beginTest("Flex: reversed directions measure intrinsic size, not the constraint extent");
+
+        const auto measureIdealExtent = [this](const char* direction, const juce::Identifier& idealProperty) {
+            juce::ValueTree root("Component");
+            root.setProperty("id", "reverse-measure-root", nullptr);
+            root.setProperty("width", 400, nullptr);
+            root.setProperty("height", 300, nullptr);
+            root.setProperty("display", "flex", nullptr);
+            root.setProperty("flex-direction", direction, nullptr);
+
+            juce::ValueTree child("Component");
+            child.setProperty("id", "reverse-measure-child", nullptr);
+            child.setProperty("width", 50, nullptr);
+            child.setProperty("height", 20, nullptr);
+            root.appendChild(child, nullptr);
+
+            devpiano::ui::ViewHost host;
+            host.registerDefaultComponents();
+            expect(host.loadLayout(root, true));
+
+            return static_cast<float>(root.getProperty(idealProperty));
+        };
+
+        // 正向方向是对照：它们一直测的是内容尺寸。
+        expectWithinAbsoluteError(measureIdealExtent("row", "ideal-width"), 50.0f, 0.5f);
+        expectWithinAbsoluteError(measureIdealExtent("column", "ideal-height"), 20.0f, 0.5f);
+
+        // 反向方向若在测量路径不归一化，子项会被推到无穷大的约束远端，
+        // 测出的尺寸会变成约束尺寸而不是内容尺寸。
+        expectWithinAbsoluteError(measureIdealExtent("row-reverse", "ideal-width"), 50.0f, 0.5f);
+        expectWithinAbsoluteError(measureIdealExtent("column-reverse", "ideal-height"), 20.0f, 0.5f);
     }
 
     void testFlexItemCacheInvalidation() {

@@ -175,6 +175,19 @@ juce::FlexBox FlexContainer::buildFlexBox(juce::Rectangle<float> bounds, LayoutS
         flex.justifyContent = juce::FlexBox::JustifyContent::flexStart;
         flex.alignItems = juce::FlexBox::AlignItems::flexStart;
         flex.alignContent = juce::FlexBox::AlignContent::flexStart;
+
+        // 反转方向或反向换行只改变子项摆放位置，不改变内容尺寸。测量理想尺寸时
+        // 反向布局会把子项推到约束远端，测出的范围会等于约束尺寸而不是内容自身
+        // 尺寸，因此测量路径统一归一到正向。
+        if (flex.flexDirection == juce::FlexBox::Direction::rowReverse) {
+            flex.flexDirection = juce::FlexBox::Direction::row;
+        } else if (flex.flexDirection == juce::FlexBox::Direction::columnReverse) {
+            flex.flexDirection = juce::FlexBox::Direction::column;
+        }
+
+        if (flex.flexWrap == juce::FlexBox::Wrap::wrapReverse) {
+            flex.flexWrap = juce::FlexBox::Wrap::wrap;
+        }
         break;
     default:
         jassertfalse;
