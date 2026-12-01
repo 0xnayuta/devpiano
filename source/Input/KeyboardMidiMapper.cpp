@@ -161,11 +161,11 @@ uint8_t KeyboardMidiMapper::getActiveGroupIndex() const noexcept {
 }
 
 void KeyboardMidiMapper::switchToNextGroup() {
-    setActiveGroupIndex((layout.activeGroupIndex + 1) % 4);
+    setActiveGroupIndex(static_cast<uint8_t>((layout.activeGroupIndex + 1) % 4));
 }
 
 void KeyboardMidiMapper::switchToPreviousGroup() {
-    setActiveGroupIndex((layout.activeGroupIndex + 3) % 4);
+    setActiveGroupIndex(static_cast<uint8_t>((layout.activeGroupIndex + 3) % 4));
 }
 
 const devpiano::core::KeyGroup& KeyboardMidiMapper::getActiveGroup() const noexcept {

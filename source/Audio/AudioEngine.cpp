@@ -356,10 +356,10 @@ void AudioEngine::renderInstrumentSegment(const juce::AudioSourceChannelInfo& ou
             pluginNoteState.append(pluginSegmentMidiBuffer, metadata, source);
         }
         if (metadata.numBytes == 3 && (metadata.data[0] & 0xf0) == 0xb0) {
-            auto& pedals = performancePedals[metadata.data[0] & 0x0f];
+            auto& pedals = performancePedals[static_cast<std::size_t>(metadata.data[0] & 0x0f)];
             const auto controller = metadata.data[1];
             if (controller == 64 || controller == 66 || controller == 67) {
-                pedals[controller == 64 ? 0 : controller - 65] = metadata.data[2];
+                pedals[static_cast<std::size_t>(controller == 64 ? 0 : controller - 65)] = metadata.data[2];
             } else if (controller == 121) {
                 pedals.fill(0);
             }

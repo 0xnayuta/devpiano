@@ -269,9 +269,11 @@ private:
         auto rightEnergy = 0.0;
         auto correlation = 0.0;
         for (auto sample = 0; sample < 4096; ++sample) {
-            leftEnergy += static_cast<double>(left[sample]) * left[sample];
-            rightEnergy += static_cast<double>(right[sample]) * right[sample];
-            correlation += static_cast<double>(left[sample]) * right[sample];
+            // 索引统一为 std::size_t，避免 int -> size_type 的隐式符号转换。
+            const auto index = static_cast<std::size_t>(sample);
+            leftEnergy += static_cast<double>(left[index]) * left[index];
+            rightEnergy += static_cast<double>(right[index]) * right[index];
+            correlation += static_cast<double>(left[index]) * right[index];
         }
         correlation /= std::sqrt(std::max(1.0e-20, leftEnergy * rightEnergy));
         expectGreaterThan(leftEnergy, 1.0e-8, "left input produces room output");

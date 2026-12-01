@@ -416,11 +416,13 @@ private:
 
         // 相位状态只能映射到同一组振荡器。音高、弦数、拍频配置或活跃
         // 前缀改变时完整重建，避免旧 cos/sin/epsilon 被错误复用。
+        // 这里的比较是"缓存快照是否仍然有效"，必须逐位等价而不是近似相等，
+        // 因此用 juce::exactlyEqual 显式表达意图并避开 -Wfloat-equal。
         if (!resetOscillators
-            && (admittedCount != activePartials || start.baseFrequency != lastBaseFrequency
-                || start.effectiveInharmonicityB != lastEffectiveInharmonicityB || start.stringCount != lastStringCount
-                || start.beatingPartials != lastBeatingPartials
-                || start.beatingDetuneRatio != lastBeatingDetuneRatio)) {
+            && (admittedCount != activePartials || !juce::exactlyEqual(start.baseFrequency, lastBaseFrequency)
+                || !juce::exactlyEqual(start.effectiveInharmonicityB, lastEffectiveInharmonicityB)
+                || start.stringCount != lastStringCount || start.beatingPartials != lastBeatingPartials
+                || !juce::exactlyEqual(start.beatingDetuneRatio, lastBeatingDetuneRatio))) {
             resetOscillators = true;
         }
         lastBaseFrequency = start.baseFrequency;

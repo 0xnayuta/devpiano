@@ -187,6 +187,57 @@ set(DEVPIANO_JIVE_CORE_SOURCES
 )
 
 # ========================================================
+# 3.2 严格告警只作用于本项目源码（source/）
+# ========================================================
+# 本项目持有的源码必须零警告；JUCE 子模块内置的第三方 C 实现（libFLAC、
+# plutovg、SheenBidi 等）不满足 /w44242、-Wconversion 一类转换告警，且子模块
+# 禁止修改，因此不能用 target_compile_options 施加到整个 target。这里按源文件
+# 粒度收敛：只有 source/ 下的编译单元获得 -Werror 与 MSVC 的额外告警号。
+option(DEVPIANO_STRICT_WARNINGS "Treat project-source warnings as errors" ON)
+
+function(devpiano_apply_strict_warnings target)
+    get_target_property(_dsw_sources ${target} SOURCES)
+    if(NOT _dsw_sources)
+        return()
+    endif()
+    set(_dsw_project_sources "")
+    foreach(_dsw_src IN LISTS _dsw_sources)
+        get_filename_component(_dsw_abs "${_dsw_src}" ABSOLUTE)
+        if(_dsw_abs MATCHES "^${CMAKE_CURRENT_SOURCE_DIR}/source/")
+            list(APPEND _dsw_project_sources "${_dsw_src}")
+        endif()
+    endforeach()
+    if(NOT _dsw_project_sources)
+        return()
+    endif()
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        # 警告即错误（对应 MSVC 的 /WX）。编译命令本身携带该标志，ccache
+        # 命中重放同样受约束，CI 的 0 warning 目标由编译器强制保证。
+        if(DEVPIANO_STRICT_WARNINGS)
+            set_source_files_properties(${_dsw_project_sources} PROPERTIES
+                COMPILE_OPTIONS "-Werror")
+        endif()
+    elseif(MSVC)
+        # C4365 signed/unsigned mismatch 与 C4388 比较、C4242/C4245 可能丢数据
+        # 的转换在 /W4 下默认关闭，必须显式提升到 4 级才能与 Clang 侧的
+        # -Wsign-conversion / -Wsign-compare / -Wconversion 对齐。
+        #
+        # /external:anglebrackets /external:W0 把 <...> 形式引入的第三方头
+        # （JuceHeader.h、juce_* 模块头、标准库）整体视为外部头并关闭其告警：
+        # 本项目禁止修改 submodules/JUCE，而这些头在 C4365 级别下并不干净。
+        # 项目自有头一律以 "..." 形式引入，因此仍然接受完整严格检查。
+        # 额外告警号始终开启（它们只增加可见性）；/WX 由开关控制，
+        # 便于一次性收集全部告警而不是逐个编译失败。
+        set(_dsw_msvc_flags "/external:anglebrackets;/external:W0;/w44365;/w44242;/w44245;/w44388")
+        if(DEVPIANO_STRICT_WARNINGS)
+            string(APPEND _dsw_msvc_flags ";/WX")
+        endif()
+        set_source_files_properties(${_dsw_project_sources} PROPERTIES
+            COMPILE_OPTIONS "${_dsw_msvc_flags}")
+    endif()
+endfunction()
+
+# ========================================================
 # 4. 添加源代码
 # ========================================================
 target_sources(devpiano PRIVATE
@@ -344,6 +395,8 @@ target_sources(devpiano PRIVATE
     source/UI/jive/JiveComponentRegistry.h
     ${DEVPIANO_JIVE_CORE_SOURCES}
 )
+devpiano_apply_strict_warnings(devpiano)
+
 # ========================================================
 # 4.1 静态资产二进制打包（JIVE 样式表、设计 Token 与语言包）
 # ========================================================
@@ -652,6 +705,8 @@ if (BUILD_TESTS)
         source/tests/ChordRecognitionTest.cpp
         ${DEVPIANO_JIVE_CORE_SOURCES}
     )
+    devpiano_apply_strict_warnings(devpiano_tests)
+
     target_link_libraries(devpiano_tests PRIVATE
         devpiano_binary_data
         juce::juce_core

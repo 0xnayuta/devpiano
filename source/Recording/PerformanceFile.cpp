@@ -146,7 +146,7 @@ RecordingEventSource stringToSource(const juce::String& str) {
     }
 
     if (status < 0xF0) {
-        const uint8_t type = status & 0xF0;
+        const auto type = static_cast<uint8_t>(status & 0xF0);
         const size_t expectedLen = (type == 0xC0 || type == 0xD0) ? 2 : 3;
         if (size != expectedLen) {
             return false;

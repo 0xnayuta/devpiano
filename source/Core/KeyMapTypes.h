@@ -278,11 +278,13 @@ struct KeyboardLayout {
     KeyboardRegionConfig regionB;
 
     [[nodiscard]] const KeyGroup& getActiveGroup() const noexcept {
-        return groups[activeGroupIndex % 4];
+        // 先取模再转 size_t：直接写 groups[activeGroupIndex % 4] 会让 int
+        // 结果隐式转换为 size_type，触发 C4365 有符号/无符号不匹配。
+        return groups[static_cast<std::size_t>(activeGroupIndex % 4)];
     }
 
     [[nodiscard]] KeyGroup& getActiveGroup() noexcept {
-        return groups[activeGroupIndex % 4];
+        return groups[static_cast<std::size_t>(activeGroupIndex % 4)];
     }
 
     [[nodiscard]] const KeyBinding* findByKeyCode(int keyCodeToFind) const noexcept {
@@ -338,7 +340,7 @@ struct KeyboardLayout {
         return "Caps";
     }
     if (keyCode > 0 && keyCode < 128 && std::isprint(keyCode)) {
-        return juce::String::charToString(static_cast<char>(keyCode));
+        return juce::String::charToString(static_cast<juce::juce_wchar>(keyCode));
     }
     return juce::KeyPress(keyCode).getTextDescription();
 }
@@ -351,7 +353,7 @@ struct KeyboardLayout {
                                                 float velocity = 1.0f, KeyTrigger trigger = KeyTrigger::keyDown) {
     KeyBinding binding;
     binding.keyCode = makeAlphaNumericKeyCode(character);
-    binding.displayText = juce::String::charToString(character);
+    binding.displayText = juce::String::charToString(static_cast<juce::juce_wchar>(character));
     binding.action.type = KeyActionType::note;
     binding.action.trigger = trigger;
     binding.action.setMidiNoteNumber(MidiNoteNumber::fromClamped(midiNote));
@@ -366,7 +368,7 @@ struct KeyboardLayout {
                                                 KeyTrigger trigger = KeyTrigger::keyDown) {
     KeyBinding binding;
     binding.keyCode = makeAlphaNumericKeyCode(character);
-    binding.displayText = juce::String::charToString(character);
+    binding.displayText = juce::String::charToString(static_cast<juce::juce_wchar>(character));
     binding.action.type = KeyActionType::note;
     binding.action.trigger = trigger;
     binding.action.setMidiNoteNumber(midiNote);

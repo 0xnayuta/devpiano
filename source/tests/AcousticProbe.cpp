@@ -827,7 +827,9 @@ int runAcousticProbe(const juce::StringArray& args) {
         }
     }
 
-    if (settings.sampleRate != kProbeSampleRate) {
+    // 探针固定采样率是命令行契约，必须精确匹配：这里比较的是解析后的
+    // 字面量，不存在运行时漂移，用 exactlyEqual 表达意图并避开 -Wfloat-equal。
+    if (!juce::exactlyEqual(settings.sampleRate, kProbeSampleRate)) {
         std::cerr << "47-1 currently fixes the probe sample rate at 48000 Hz\n";
         return 1;
     }

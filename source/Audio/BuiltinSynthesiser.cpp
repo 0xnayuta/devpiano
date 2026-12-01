@@ -232,7 +232,7 @@ void BuiltinSynthesiser::dispatchRawMidi(const uint8_t* data, int numBytes) noex
     }
 
     const int channel = (status & 0x0F) + 1;
-    const uint8_t messageType = status & 0xF0;
+    const auto messageType = static_cast<uint8_t>(status & 0xF0);
 
     switch (messageType) {
     case 0x80: {
@@ -725,7 +725,7 @@ juce::SynthesiserVoice* BuiltinSynthesiser::findVoiceToSteal(juce::SynthesiserSo
         return nullptr;
     }
 
-    std::sort(usableVoices.begin(), usableVoices.begin() + usableCount,
+    std::sort(usableVoices.begin(), usableVoices.begin() + static_cast<std::ptrdiff_t>(usableCount),
               [](const juce::SynthesiserVoice* a, const juce::SynthesiserVoice* b) noexcept {
                   return a->wasStartedBefore(*b);
               });
