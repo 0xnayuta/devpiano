@@ -267,6 +267,7 @@ target_sources(devpiano PRIVATE
     source/Audio/PianoTuning.h
     source/Audio/PianoVoiceResonance.h
     source/Audio/PianoWholeBodyBus.h
+    source/Audio/PianoSpatialDiffusion.h
     source/Audio/PianoStyle.h
     source/Audio/PianoAcousticParameterDescriptors.h
     source/Audio/InstrumentLayers.h
@@ -584,6 +585,7 @@ if (BUILD_TESTS)
         source/Audio/PianoTuning.h
         source/Audio/PianoVoiceResonance.h
         source/Audio/PianoWholeBodyBus.h
+        source/Audio/PianoSpatialDiffusion.h
         source/Audio/PianoStyle.h
         source/Audio/PianoAcousticParameterDescriptors.h
         source/Audio/InstrumentLayers.h
@@ -681,6 +683,7 @@ if (BUILD_TESTS)
         source/tests/JiveCoreValuesTest.cpp
         source/tests/LidAcousticsInteractionTest.cpp
         source/tests/PianoWholeBodyBusTest.cpp
+        source/tests/PianoSpatialDiffusionTest.cpp
         source/tests/UnaCordaAcousticsTest.cpp
         source/tests/TouchVelocityCurveTest.cpp
         source/tests/AcousticSettingsPersistenceTest.cpp

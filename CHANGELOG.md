@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Piano Soundboard Spatial Diffusion** — add a side-only diffusion stage after the whole-body bus. It keeps the mid channel unchanged and injects a short-delay decorrelated copy of mid into side (7.3/13.1/19.7 ms taps, gain 0.45), restoring stereo width that was lost when same-partial strings were aligned in phase. The 21-anchor probe moves side/mid from -11.5 to -6.8 dB, L/R correlation from 0.985 to 0.801, 8–16 kHz side/mid from -15.6 to -6.6 dB, with +0.85 dB mean peak and no mid/LUFS change.
+
 ## [1.6.0] - 2026-12-01
 
 ### Fixed

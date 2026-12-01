@@ -183,9 +183,14 @@ public:
                 fixture.synth.noteOn(1, 95 + static_cast<int>(index), static_cast<float>(velocity) / 127.0f);
                 juce::AudioBuffer<float> buffer(2, 14400);
                 fixture.render(buffer);
-                const auto left = static_cast<double>(buffer.getRMSLevel(0, 4800, 9600));
-                const auto right = static_cast<double>(buffer.getRMSLevel(1, 4800, 9600));
-                levels[index] = std::sqrt(0.5 * (left * left + right * right));
+                // 音板侧向扩散只改变 L/R 差，不改变 mid；相邻半音的响度
+                // 边界必须按 mid 判定，否则会把空间层当成音色/响度跳变。
+                auto midEnergy = 0.0;
+                for (auto sample = 4800; sample < 14400; ++sample) {
+                    const auto mid = 0.5 * (buffer.getSample(0, sample) + buffer.getSample(1, sample));
+                    midEnergy += static_cast<double>(mid) * mid;
+                }
+                levels[index] = std::sqrt(midEnergy / 9600.0);
             }
             const auto deltaDb = 20.0 * std::log10(levels[1] / levels[0]);
             expect(std::isfinite(deltaDb) && std::abs(deltaDb) <= 1.5,

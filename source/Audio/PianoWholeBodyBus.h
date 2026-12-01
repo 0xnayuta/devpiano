@@ -3,6 +3,7 @@
 #include "PerspectiveProcessor.h"
 #include "PianoDspMath.h"
 #include "PianoLidAcoustics.h"
+#include "PianoSpatialDiffusion.h"
 #include "PianoVoiceResonance.h"
 #include "TemperamentEngine.h"
 
@@ -155,6 +156,7 @@ struct PianoWholeBodyBus {
     SympatheticResonancePool sympatheticPool;
     LidAcoustics lid;
     PerspectiveProcessor perspective;
+    PianoSpatialDiffusion spatialDiffusion;
 
     double sampleRate = 48000.0;
     Temperament temperament = Temperament::equal;
@@ -181,6 +183,7 @@ struct PianoWholeBodyBus {
         sympatheticPool.updateCoefficients(sampleRate, temperament, referencePitchA4, stretchTuningEnabled);
         lid.setPosition(lidPosition, sampleRate);
         perspective.prepare(sampleRate);
+        spatialDiffusion.prepare(sampleRate);
         reset();
     }
 
@@ -235,6 +238,7 @@ struct PianoWholeBodyBus {
         sympatheticPool.setPedalDown(false);
         lid.reset();
         perspective.reset();
+        spatialDiffusion.reset();
         tailSamples = 0;
     }
 
@@ -267,6 +271,7 @@ struct PianoWholeBodyBus {
             auto right = input.dryRight[sample] + bodyRight + 0.60f * sympathetic;
             lid.processStereo(left, right);
             perspective.processStereo(left, right);
+            spatialDiffusion.processStereo(left, right);
 
             if (hasStereo) {
                 output.addSample(0, startSample + sample, left);

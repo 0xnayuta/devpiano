@@ -25,5 +25,6 @@
 - [`ADR-016-headless-safe-pure-in-memory-ui-testing-pattern.md`](ADR-016-headless-safe-pure-in-memory-ui-testing-pattern.md)：Headless-Safe 统一纯内存 UI 单元测试模式（已接受并全量实施；严禁调用 `addToDesktop()` 或创建原生 OS DesktopWindow，严禁使用 `isHeadless()` 跳过测试）。
 - [`ADR-017-piano-acoustic-parameter-descriptor-table.md`](ADR-017-piano-acoustic-parameter-descriptor-table.md)：钢琴声学参数 descriptor 单一元数据表（已接受；键名唯一来源、行序与必填键的编译期守卫、显示域/模型域分离）。
 - [`ADR-018-dual-platform-zero-warning-policy.md`](ADR-018-dual-platform-zero-warning-policy.md)：双平台零警告策略（已接受；严格告警按源文件收敛到 `source/`，Clang 用 `-Werror`、MSVC 用 `/WX` + 对齐告警号，子模块头经 `external:W0` 排除）。
+- [`ADR-019-piano-spatial-diffusion-layer.md`](ADR-019-piano-spatial-diffusion-layer.md)：钢琴空间宽度由独立 side 扩散层承担（已接受；mid 不变，弦层保持同相起振）。
 
 ADR 应记录已确定的决策、原因和影响，不用于描述未决定的计划。
