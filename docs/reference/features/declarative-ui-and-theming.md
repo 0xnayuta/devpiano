@@ -118,6 +118,8 @@ Performance Preset 的 New、Rename、Delete 保持在上方，Export、Import�
 
 `SettingsComponent` 由 `SettingsLayoutModel.cpp` 的模块化 ValueTree 驱动，统一通过 `ViewHost` 渲染与管理生命周期。设置面板根高度由 `ViewHost::fitToContent(contentWidth)` 按当前宽度测量，新增设置行会自动扩展滚动内容，不依赖固定高度常量。
 
+声学卡片的控件属性、标签、显示缩放与取值 clamp 由 `PianoAcousticParameterDescriptors` 表生成（[ADR-017](../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)），面板不维护第二份字段清单。
+
 1. **音频设备卡片（`makeAudioDeviceSectionTree`）**：全声明式布局，包含设备类型下拉框（`audio-device-type-combo`）、输出设备下拉框（`audio-output-device-combo`）与测试按钮（`audio-test-button`）、活动输出通道（`audio-active-channels-combo`）、采样率下拉框（`audio-sample-rate-combo`）、缓冲大小下拉框（`audio-buffer-size-combo`）与 ASIO 设备控制面板按钮（`asio-control-panel-button`，仅 ASIO 模式展开）；
 2. **调号与通道跟随卡片（`makeKeySignatureSectionTree`）**：全局调号选择器、MIDI 移调开关以及采用 **JIVE CSS Grid（8 列 × 2 行）** 声明的 16 通道跟随开关（`followKeyArea` + 16 个 `follow-key-N` 复选框）；
 3. **键盘显示、分区与语言卡片（`makeKeyboardDisplaySectionTree`）**：颜色/音名/余晖、乐器过滤器、延音策略与语言；`partition-mode-combo` 选择本机布局，区域 A/B 配置通道、半音与八度，通道提示消费最终 ViewModel 并明确 Group 覆盖。预设恢复刷新音乐参数，不切换本机模式。
@@ -224,7 +226,8 @@ UI 单元测试位于 `source/tests/`。依据 [ADR-016](../../decisions/ADR-016
 | `StyleCatalogTest` | 动态圆角 | 固定 bounds 连续 radius 0→30→0，角像素立即匹配当前半径，不等待 resize | [x] 单元测试基线 |
 | `JiveCoreValuesTest` | 值、对象、过渡与布局缓存契约 | Length px/%/auto 与单位插值；transition 替换/移除通知与回调自毁；解析对象父链与成对解绑；样式 calculated 隔离；约束版本、方向、margin、文本与 line-spacing 缓存失效；word-wrap 重排；Flex gap 色板几何 | [x] 单元测试基线 |
 | `LayoutGoldenTest` | 16 通道 CSS Grid | 解释后的跟随开关两行对齐、列顺序、行高与网格容器几何，不单独复制布局树声明 | [x] 单元测试基线 |
-| `SettingsLayoutModelTest` | 生产组件解释与输入隔离 | 实际宿主中的设备/调号/显示/声学控件类型；语言刷新保留滚动位置，控件与背景鼠标滚轮隔离 | [x] 单元测试基线 |
+| `SettingsLayoutModelTest` | 生产组件解释与输入隔离 | 实际宿主中的设备/调号/显示/声学控件类型；语言刷新保留滚动位置，控件与背景鼠标滚轮隔离；百分比声学滑块 model → display → model 往返 | [x] 单元测试基线 |
+| `PianoAcousticParameterDescriptorTest` | descriptor 契约与显示映射 | 16 参数表完整且 id 唯一、覆盖 `PianoStyleParameters` 字段、settings/snapshot 往返、越界与 `NaN` 收敛到 descriptor 边界、显示单位与小数位来自 descriptor、locale 键可解析 | [x] 单元测试基线 |
 | 生产 Settings 窗口 | 调号与跟随交互 | 实际 transpose 开关关闭时 followKey 禁用、开启时可编辑；不以属性赋值回读当业务证明，见 Phase G/H 消费者证据 | [x] 历史直接验证基线 |
 | `StyleCatalogTest` | Metro toggle checked 样式 | 验证 Metro 与传输按钮使用一致的中性轮廓，checked 状态不引入额外强调色 | [x] 单元测试基线 |
 | `StyleCatalogTest` | 语义标题语言联动 | 代表性容器、编辑器、预设与速度控件标题随语言切换变化并恢复，不固定具体译文 | [x] 单元测试基线 |

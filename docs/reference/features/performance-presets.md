@@ -128,6 +128,8 @@
 
 ### 2.1 声学与物理拟真对象（`acoustics`）
 
+字段的键名、默认值、值域与显示缩放以 `PianoAcousticParameterDescriptors` 为唯一来源（[ADR-017](../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)）；下表记录预设文件中的契约。
+
 | 属性字段 | 数据类型 | 取值范围与默认值 | 含义与声学作用 |
 |---|:---:|:---:|---|
 | `brightness` / `hammerHardness` / `resonance` | float | 0.0 ~ 1.0（各默认 0.5） | 实际琴槌/泛音/音板音色，保存后随普通预设应用 |
@@ -215,4 +217,4 @@
 | **PST-009** | 重命名写入/提交失败 | 锁定源文件，或使目标被占用；源和已有目标内容保留，失败提交恢复源且无暂存文件残留 | [x] Windows 隔离文件验证通过 |
 | **PST-010** | 恢复后立即编辑绑定 | 保存 B 为最后活动预设并重启；不手动选预设即修改音高/通道，列表、运行绑定与自动保存均为 B | [x] Windows 实际界面验证通过 |
 
-自动化回归由 `PerformancePresetTest` 覆盖当前 v2 UUID、非当前版本拒绝、文件保护、KeyGroup 往返及启动声学工作状态合成；声学/律制持久化由相应测试套件覆盖。实际重命名确认、启动恢复及普通预设保留全局调号的历史直接证据见 Phase A/H 实施记录。
+自动化回归由 `PerformancePresetTest` 覆盖当前 v2 UUID、非当前版本拒绝、文件保护、KeyGroup 往返及启动声学工作状态合成；`PianoAcousticParameterDescriptorTest` 保证 `acoustics` 键名、默认值与值域来自 descriptor 表，声学/律制持久化由相应测试套件覆盖。实际重命名确认、启动恢复及普通预设保留全局调号的历史直接证据见 Phase A/H 实施记录。

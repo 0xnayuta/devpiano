@@ -2,7 +2,7 @@
 
 > 用途：维护当前候选阶段、恢复条件与实施顺序；项目状态和长期阶段顺序以 [roadmap](roadmap.md) 为准。
 > 归档口径：Phase 39、Phase 39.5、R0–R11、Phase 40–44 与 Phase 45–46 的任务、实施记录、验收、失败历史和证据已迁入 `docs/archive/`。本页不重复维护已完成阶段的历史状态，也不把归档记录当作当前默认或已通过结论。
-> 当前状态：Phase 40–44 已完成（2026-11-25）并归档（2026-11-26）；Phase 45–46 已完成（2026-11-27）并归档（2026-11-28），完整记录见 [Phase 45–46 归档](../archive/phase45-46-piano-acoustics-and-retrigger.md)。当前无进行中阶段；Phase 47-1 已完成（2026-11-27）；Phase 48 已完成（2026-11-28）；**Phase 47-2/47-3 仍为候选**，进入须用户明确批准。Phase 39 已冻结，Task 39-2 仍为 **inconclusive**，Phase 39 不记为通过；Phase 39.5 与 R0–R11 已完成并归档；E3 有限尾音维护任务已实现并独立记录（见 §4）。
+> 当前状态：Phase 40–44 已完成（2026-11-25）并归档（2026-11-26）；Phase 45–46 已完成（2026-11-27）并归档（2026-11-28），完整记录见 [Phase 45–46 归档](../archive/phase45-46-piano-acoustics-and-retrigger.md)。当前无进行中阶段；Phase 47-1 已完成（2026-11-27）；Phase 47-2 已完成（2026-12-01）；Phase 48 已完成（2026-11-28）；**Phase 47-3 仍为可选候选**，进入须用户明确批准。Phase 39 已冻结，Task 39-2 仍为 **inconclusive**，Phase 39 不记为通过；Phase 39.5 与 R0–R11 已完成并归档；E3 有限尾音维护任务已实现并独立记录（见 §4）。
 
 ## 0. 归档入口
 
@@ -13,9 +13,9 @@
 - R0–R11 内置钢琴音源结构整理：[历史归档](../archive/r0-r11-physical-piano-source-refactor.md)。R5/R6 踏板所有权迁移与 R7 新声部 sustain 初始化是已批准行为变化；R1/R2/R3/R9/R10 为组件提取与封装。
 - Phase 37/38 历史任务、声音基线和后续修复：[完成归档](../archive/phase37-38-piano-calibration-and-keyboard-performance.md)。
 
-## 1. 当前候选阶段（Phase 47-2/47-3）
+## 1. 当前候选阶段（Phase 47-3）
 
-Phase 45–46 已完成并归档；Phase 47-1 已完成（2026-11-27）；Phase 48 已完成（2026-11-28）。Phase 47-2/47-3 尚未启动，进入须用户明确批准；47-2 按需启动，不强制排期。本页只维护尚未启动的候选与进入条件，不把规划写成已实现。
+Phase 45–46 已完成并归档；Phase 47-1 已完成（2026-11-27）；Phase 47-2 已完成（2026-12-01）；Phase 48 已完成（2026-11-28）。Phase 47-3 为可选候选，进入须用户明确批准。本页只维护尚未启动的候选与进入条件，不把规划写成已实现。
 
 ### Phase 47：离线声学校准与参数单源（Offline Acoustic Calibration & Parameter SSOT）
 
@@ -26,9 +26,10 @@ Phase 45–46 已完成并归档；Phase 47-1 已完成（2026-11-27）；Phase 
 1. **47-1 离线测量/回归工具**：复用 `WavExportOptions` 与现有导出路径，输入 MIDI/参数，输出 88 键 LUFS、True Peak、0–50 ms 谱、HF/centroid、相邻半音差与 frame time 的 JSON；工具放在开发期脚本/测试侧，不新增产品 UI 或运行时依赖。先用 Phase 40/44 已记录数值做回放校验。
    **状态（2026-11-27）**：已完成。`devpiano_tests --acoustic-probe` 渲染 120 例 48 kHz/24-bit WAV（88 键 v70 + 16 代表键 v41/v98），`tools/acoustic_probe.py` 输出 LUFS/True Peak/起音/RMS/HF/centroid/相邻差与 12 复音 benchmark。Phase 44-3 Standard 回放校验 PASS：v70 LUFS 极差 0.650 dB、相邻最大 0.275 dB、v98 True Peak 0.236；Debug 12 复音 p50 4.41 ms、p99 约 5.7–5.9 ms、max 约 7.3 ms（单次运行，非 SLA）。证据在 `G:\source\projects\devpiano\build-win-msvc\acoustic-probe\phase40`；工具不进入产品包。
 2. **47-2 参数 descriptor 表**：为钢琴声学参数定义单一 descriptor（id、默认、范围、序列化 key、locale key、UI 控件）；先让下一次新增参数走通全链路，旧字段逐步迁移，不一次性重写 `SettingsModel`/`Preset`。加一个测试确保 descriptor 覆盖 `PianoStyleParameters` 字段。
+   **状态（2026-12-01）**：已完成。`Audio/PianoAcousticParameterDescriptors.h` 承载 16 个参数的 id、kind、默认值、值域、序列化 key、locale key 与 UI 元数据；`Settings/PianoAcousticParameterMapping.h` 负责 settings/preset 映射；设置面板声学控件、主窗口标签、预设与快照 clamp、WAV 导出与 probe 共用该表。决策与影响见 [ADR-017](../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)；契约测试见 `PianoAcousticParameterDescriptorTest` 与 `SettingsLayoutModelTest`。
 3. **47-3 参考指标（可选）**：在离线工具中加入与参考录音的 MFCC-L2/谱质心差，作为音色回归，不作为实时 DSP 目标。
 
-**进入条件**：47-1 已完成（2026-11-27）；Phase 45–46 已完成并归档，不再作为 45-2 或 46 的前置；47-2 在产生新参数或需要参数收敛时启动，不强制排期。
+**进入条件**：47-1（2026-11-27）与 47-2（2026-12-01）已完成；Phase 45–46 已完成并归档，不再作为 45-2 或 46 的前置；47-3 为可选，进入须用户批准。
 
 **实施边界**：不做远程 SSOT、不做自动迁移链、不把工具打进发布包、不为假想未来预建通用参数框架。
 
@@ -55,9 +56,9 @@ Phase 45–46 已完成并归档；Phase 47-1 已完成（2026-11-27）；Phase 
 
 ## 3. 恢复规则与实施顺序
 
-- Phase 45–46 已完成并归档；Phase 47-1 已完成（2026-11-27）；47-2/47-3 尚未启动。本页只维护规划与进入条件，不把未启动项写成已实现。
-- 实施顺序：Phase 45–46 已按 47-1 → 45-1 → 45-3 → 46-1 → 46-2 → 45-2 → 46-3 → 46-4 完成并归档；后续按需启动 47-2，47-3 可选。历史任务的提交拆分与 A/B 边界见 [Phase 45–46 归档](../archive/phase45-46-piano-acoustics-and-retrigger.md)。
-- 测试按风险驱动：Phase 47 只保留工具回放与 descriptor 覆盖检查。Phase 45/46 的 NoteOff 身份、录音回放、复音/偷声部、ADSR 生命周期、尾音/总线所有权与实时/离线一致性回归证据保留在归档，不重新钉住旧测量或文案。
+- Phase 45–46 已完成并归档；Phase 47-1（2026-11-27）与 47-2（2026-12-01）已完成；47-3 为可选。本页只维护规划与进入条件，不把未启动项写成已实现。
+- 实施顺序：Phase 45–46 已按 47-1 → 45-1 → 45-3 → 46-1 → 46-2 → 45-2 → 46-3 → 46-4 完成并归档；47-1 与 47-2 已完成，后续只有 47-3 可选。历史任务的提交拆分与 A/B 边界见 [Phase 45–46 归档](../archive/phase45-46-piano-acoustics-and-retrigger.md)。
+- 测试按风险驱动：Phase 47 保留工具回放与 descriptor 覆盖面检查（含滑块百分比往返）。Phase 45/46 的 NoteOff 身份、录音回放、复音/偷声部、ADSR 生命周期、尾音/总线所有权与实时/离线一致性回归证据保留在归档，不重新钉住旧测量或文案。
 - 默认仅 Windows Debug 验证；Release 仅在用户明确要求时执行。构建、测试、实时/离线、文件保护和验证纪律仍按 [quickstart](../guides/quickstart.md)、[acceptance](../reference/acceptance.md) 与 [AGENTS.md](../../AGENTS.md)。
 - Phase 39 不补记为通过；已消费的独立验证、采集和判决不重放、不补批或放宽。未来外部参考校准须另立新任务。
 

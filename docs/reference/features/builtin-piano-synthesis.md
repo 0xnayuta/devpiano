@@ -370,6 +370,7 @@ void setWholeBodyTuning(Temperament temperament, double referencePitchA4, bool s
 | **RoomReverbEngineTest** | Studio/Chamber/Concert Hall 三档 Schroeder T30、8 条质数延迟互质、Householder 能量/共模变换、立体声早期反射/分离度、8 线 FDN 跨 44.1/48/96 kHz T30 一致性、等功率干湿与旁路、长时静音衰减无下溢 denormal、标识回退；getter 与声明断言不作为逐采样 DSP/逐 bit 保证 | [x] 已通过 |
 | **SpatialAcousticsTest** | 空间声学设置与当前预设字段磁盘往返、损坏/越界输入限幅；声场与混响 DSP 行为由对应处理器套件验证；不以 getter 复制代替 DSP 保证 | [x] 已通过 |
 | **AcousticSettingsPersistenceTest** | Settings 声学字段钳制、PerformancePreset 声学 round-trip、NY 风格的 HammerVoicing/琴盖/Room 身份经预设保存加载后仍可识别、默认 Standard 中性不变 | [x] 已通过 |
+| **PianoAcousticParameterDescriptorTest** | 16 参数 descriptor 表完整且 id 唯一、覆盖 `PianoStyleParameters` 字段、settings/snapshot 往返、越界与 `NaN` 收敛、显示单位与 locale 键单一来源 | [x] 已通过 |
 | **PianoSynthVoiceTemperamentTest** | 持续发声期间改律制/A4 后真实音频有限与稳定；A4 声音基准由实际谱峰回归验证，不复制 getter 公式 | [x] 已通过 |
 | **MechanicalAcousticsTest** | 机械噪声与毛毡老化设置存取、当前预设声学字段往返、极端参数下实际音频有限性、幅度与起音连续性；不以声明回声替代物理安全性 | [x] 已通过 |
 | **UnaCordaAcousticsTest** | CC 67 弱音/移位踏板物理声学响应、毛毡侧移软化、三弦敲两弦衰减、全链路控制器响应与回放动态踏板稳定性 | [x] 已通过 |

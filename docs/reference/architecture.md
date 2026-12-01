@@ -257,6 +257,8 @@ source/
   - 管理独立设置窗口的生命周期、保存、dirty 标记与关闭。
 - **`source/Settings/AppStateBuilder.h/.cpp`**：
   - 将持久化设置与运行时动态状态合并为完整的 `AppState` 快照。
+- **`source/Settings/PianoAcousticParameterMapping.h`**：
+  - **声学参数单一元数据表**：`source/Audio/PianoAcousticParameterDescriptors.h` 定义 16 个声学参数的 id、kind、默认值、值域、序列化 key、locale key 与 UI 元数据；本头文件负责 settings/preset 映射，设置面板控件、主窗口标签、预设/快照 clamp 与 WAV 导出共用该表（ADR-017）。
 - **`source/Settings/jive/SettingsLayoutModel.h/.cpp`**：
   - **声明式设置面板**：`juce::ValueTree` 声明音频设备、调号与通道跟随、键盘显示/分区/语言、声学与调律、固定双层、诊断日志六张卡片，另有保存操作行；设备类型、输出、通道、采样率与缓冲大小由声明式 ComboBox/Button 构建并按可用性更新。节拍器与击键动态参数虽由 `SettingsModel` 持久化，设置卡片没有相应音量/击键动态控件；三力度原始锚点也不新增 UI 控件。
 

@@ -88,7 +88,7 @@ WavExportTask::startAsync() (现代化非阻塞异步工作线程启动)
 
 ### 3.4 内置合成器声学参数快照对齐与导出契约（`WavExportOptions`）
 
-`buildWavExportOptions()` 注入当前有效参数；Take 快照在其采样点替换参数。两条离线路径先提交初始 reverbSpace/reverbWet 再 `prepare()`，避免起音沿用 `RoomReverbEngine` 的内部默认 wet。实际 Piano 整段实时/WAV 对照覆盖非零 wet、同采样快照/NoteOn 与后续原身份释放；不外推第三方声音逐比特相同。参数范围如下：
+`buildWavExportOptions()` 注入当前有效参数；Take 快照在其采样点替换参数。参数元数据的键名、默认值与显示缩放以 `PianoAcousticParameterDescriptors` 为单一来源（[ADR-017](../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)），`buildWavExportOptions()` 的 clamp 复用该表。两条离线路径先提交初始 reverbSpace/reverbWet 再 `prepare()`，避免起音沿用 `RoomReverbEngine` 的内部默认 wet。实际 Piano 整段实时/WAV 对照覆盖非零 wet、同采样快照/NoteOn 与后续原身份释放；不外推第三方声音逐比特相同。参数范围如下：
 
 1. **基础发声与音色包络**：`masterGain`、`adsr`、`builtinTone`（`piano` 或 `sine`）、`pianoBrightness`、`pianoHammerHardness`、`hammerVoicing`、`pianoResonance`；`hammerVoicing` 仅作用于内置 Piano，非法锚点使离线导出明确失败；
 2. **微调律制与基准音高**：`temperament`（6 大古典律制：`equal`、`just`、`pythagorean`、`meantone`、`werckmeister3`、`kirnberger3`）与 `referencePitchA4`（400.0 ~ 480.0 Hz，默认 440.0 Hz；内置实时与离线路径共用 `TemperamentEngine::clampReferencePitch()`）；
