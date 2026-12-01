@@ -482,7 +482,9 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
                     return;
                 }
                 const auto value = static_cast<double>(aco->getProperty(key));
-                if (!std::isfinite(value)) {
+                // NaN 视为无效输入保留现值；正负溢出仍收敛到描述符端点，
+                // 与旧版 jlimit/clampReferencePitch 的端点语义一致。
+                if (std::isnan(value)) {
                     return;
                 }
                 target = static_cast<float>(clampAcousticPresetValue(id, value));
@@ -493,7 +495,7 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
                     return;
                 }
                 const auto value = static_cast<double>(aco->getProperty(key));
-                if (!std::isfinite(value)) {
+                if (std::isnan(value)) {
                     return;
                 }
                 target = clampAcousticPresetValue(id, value);
@@ -509,8 +511,13 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
                 if (!aco->hasProperty(key)) {
                     return;
                 }
-                const auto value = clampAcousticPresetValue(id, static_cast<int>(aco->getProperty(key)));
-                target = static_cast<std::remove_reference_t<decltype(target)>>(static_cast<int>(value));
+                // 先走 double 域，避免 1e400 之类的 var 直接转 int（UB）。
+                const auto raw = static_cast<double>(aco->getProperty(key));
+                if (std::isnan(raw)) {
+                    return;
+                }
+                const auto clamped = clampAcousticPresetValue(id, raw);
+                target = static_cast<std::remove_reference_t<decltype(target)>>(static_cast<int>(clamped));
             };
 
             applyFloat(PianoAcousticId::brightness, preset.brightness);
@@ -827,22 +834,32 @@ PerformancePreset presetWithAcousticWorkState(const PerformancePreset& preset,
 
 void applyAcousticSettingsToModel(const PerformancePreset& preset, SettingsModel& model) {
     const auto settings = acousticSettingsFromPreset(preset);
-    model.pianoBrightness = settings.pianoBrightness;
-    model.pianoHammerHardness = settings.pianoHammerHardness;
+    // 提交路径是外部预设进入模型前的最后一道边界：文件加载已限幅，但内存
+    // 预设（公开 applyPresetData、录制回放构造）也必须收敛到描述符范围，
+    // 否则 Settings 与自行限幅的 AudioEngine 会持有不同数值。
+    const auto clamped = [](PianoAcousticId id, double value) { return clampAcousticPresetValue(id, value); };
+    model.pianoBrightness = static_cast<float>(clamped(PianoAcousticId::brightness, settings.pianoBrightness));
+    model.pianoHammerHardness
+        = static_cast<float>(clamped(PianoAcousticId::hammerHardness, settings.pianoHammerHardness));
     model.hammerVoicing = settings.hammerVoicing;
-    model.pianoResonance = settings.pianoResonance;
+    model.pianoResonance = static_cast<float>(clamped(PianoAcousticId::resonance, settings.pianoResonance));
     model.stretchTuningEnabled = settings.stretchTuningEnabled;
-    model.duplexResonance = settings.duplexResonance;
-    model.lidPosition = settings.lidPosition;
-    model.touchVelocityCurve = settings.touchVelocityCurve;
+    model.duplexResonance = static_cast<float>(clamped(PianoAcousticId::duplexResonance, settings.duplexResonance));
+    model.lidPosition = static_cast<SettingsModel::LidPosition>(
+        static_cast<int>(clamped(PianoAcousticId::lidPosition, static_cast<int>(settings.lidPosition))));
+    model.touchVelocityCurve = static_cast<devpiano::input::TouchVelocityCurve>(
+        static_cast<int>(clamped(PianoAcousticId::touchVelocityCurve, static_cast<int>(settings.touchVelocityCurve))));
     model.unaCorda = settings.unaCorda;
-    model.temperament = settings.temperament;
-    model.referencePitchA4 = settings.referencePitchA4;
-    model.soundPerspective = settings.soundPerspective;
-    model.reverbSpace = settings.reverbSpace;
-    model.reverbWet = settings.reverbWet;
-    model.pedalNoiseLevel = settings.pedalNoiseLevel;
-    model.feltAgeingAmount = settings.feltAgeingAmount;
+    model.temperament = static_cast<devpiano::audio::Temperament>(
+        static_cast<int>(clamped(PianoAcousticId::temperament, static_cast<int>(settings.temperament))));
+    model.referencePitchA4 = clamped(PianoAcousticId::referencePitchA4, settings.referencePitchA4);
+    model.soundPerspective = static_cast<devpiano::audio::SoundPerspective>(
+        static_cast<int>(clamped(PianoAcousticId::soundPerspective, static_cast<int>(settings.soundPerspective))));
+    model.reverbSpace = static_cast<devpiano::audio::ReverbSpace>(
+        static_cast<int>(clamped(PianoAcousticId::reverbSpace, static_cast<int>(settings.reverbSpace))));
+    model.reverbWet = static_cast<float>(clamped(PianoAcousticId::reverbWet, settings.reverbWet));
+    model.pedalNoiseLevel = static_cast<float>(clamped(PianoAcousticId::pedalNoiseLevel, settings.pedalNoiseLevel));
+    model.feltAgeingAmount = static_cast<float>(clamped(PianoAcousticId::feltAgeingAmount, settings.feltAgeingAmount));
     model.layers = settings.layers;
 }
 
