@@ -277,7 +277,7 @@ git push origin ${TAG}
 
 ```bash
 # 0. 先提取当前版本段作为 release notes，避免把整个历史 CHANGELOG 挂上去
-#    （package_release.sh 打印的 --notes-file CHANGELOG.md 会包含全部历史版本）
+#    （release.yml、package_release.sh 与本示例都只发布当前版本段，勿挂整份 CHANGELOG.md）
 awk -v hdr="## [${VERSION}]" '
   index($0, hdr) == 1 { on = 1 }
   on && /^## \[/ && index($0, hdr) != 1 { exit }

@@ -302,7 +302,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
    - Windows 原生 MSVC Release 纯净构建；
    - Linux 原生 Clang Release 纯净构建（`ubuntu-24.04` runner + glibc 门槛检查）；
    - 自动打包 `DevPiano-vX.Y.Z-win-x64.zip` / `.sha256` 与 `DevPiano-vX.Y.Z-linux-x64.tar.gz` / `.sha256`；
-   - 自动创建 GitHub Release 并挂载双平台分发包。
+   - 自动创建 GitHub Release，release notes 只取当前版本段，并挂载双平台分发包。
 
 ### 8.1 备用方案：本地手工打包与 CLI 发布
 
@@ -313,10 +313,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ./scripts/dev.sh package --version X.Y.Z
 ./scripts/dev.sh package --linux --version X.Y.Z
 
-# 2. 使用 GitHub CLI 上传（若已安装 gh）
+# 2. 先提取当前版本段作为 release notes
+awk -v hdr="## [${VERSION}]" '
+  index($0, hdr) == 1 { on = 1 }
+  on && /^## \[/ && index($0, hdr) != 1 { exit }
+  on' CHANGELOG.md > "release-notes.md"
+
+# 3. 使用 GitHub CLI 上传（若已安装 gh）
 gh release create "v${VERSION}" \
   --title "DevPiano v${VERSION}" \
-  --notes-file "CHANGELOG.md" \
+  --notes-file "release-notes.md" \
   "dist/v${VERSION}/DevPiano-v${VERSION}-win-x64.zip" \
   "dist/v${VERSION}/DevPiano-v${VERSION}-win-x64.sha256"
 

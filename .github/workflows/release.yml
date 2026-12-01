@@ -94,11 +94,20 @@ jobs:
         shell: bash
         run: sccache --show-stats || true
 
+      - name: Extract release notes for this version
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v hdr="## [${VERSION}]" '
+            index($0, hdr) == 1 { on = 1 }
+            on && /^## \[/ && index($0, hdr) != 1 { exit }
+            on' CHANGELOG.md > release-notes.md
+
       - name: Create GitHub Release and Upload Artifacts
         uses: softprops/action-gh-release@v3
         with:
           name: "DevPiano ${{ github.ref_name }}"
-          body_path: CHANGELOG.md
+          body_path: release-notes.md
           files: |
             dist/${{ github.ref_name }}/DevPiano-${{ github.ref_name }}-win-x64.zip
             dist/${{ github.ref_name }}/DevPiano-${{ github.ref_name }}-win-x64.sha256
@@ -196,11 +205,20 @@ jobs:
           echo "[Release] SHA256 checksum value:"
           cat "${SHA_NAME}"
 
+      - name: Extract release notes for this version
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v hdr="## [${VERSION}]" '
+            index($0, hdr) == 1 { on = 1 }
+            on && /^## \[/ && index($0, hdr) != 1 { exit }
+            on' CHANGELOG.md > release-notes.md
+
       - name: Create GitHub Release and Upload Artifacts
         uses: softprops/action-gh-release@v3
         with:
           name: "DevPiano ${{ github.ref_name }}"
-          body_path: CHANGELOG.md
+          body_path: release-notes.md
           files: |
             dist/${{ github.ref_name }}/DevPiano-${{ github.ref_name }}-linux-x64.tar.gz
             dist/${{ github.ref_name }}/DevPiano-${{ github.ref_name }}-linux-x64.sha256
