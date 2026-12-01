@@ -1,6 +1,8 @@
 #include "ExportFlowSupport.h"
 
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Recording/RecordingEngine.h"
+#include "Settings/PianoAcousticParameterMapping.h"
 
 namespace devpiano::exporting {
 namespace {
@@ -76,20 +78,25 @@ WavExportOptions buildWavExportOptions(const devpiano::recording::RecordingTake&
     options.adsr.sustain = performance.adsrSustain;
     options.adsr.release = performance.adsrRelease;
     options.builtinTone = performance.builtinTone;
-    options.pianoBrightness = performance.pianoBrightness;
-    options.pianoHammerHardness = performance.pianoHammerHardness;
+
+    const auto acoustic = [&](devpiano::audio::PianoAcousticId id) {
+        return devpiano::audio::clampPianoAcousticValue(devpiano::audio::pianoAcousticDescriptor(id),
+                                                        devpiano::settings::readPianoAcousticValue(performance, id));
+    };
+    options.pianoBrightness = static_cast<float>(acoustic(devpiano::audio::PianoAcousticId::brightness));
+    options.pianoHammerHardness = static_cast<float>(acoustic(devpiano::audio::PianoAcousticId::hammerHardness));
     options.hammerVoicing = performance.hammerVoicing;
-    options.pianoResonance = performance.pianoResonance;
+    options.pianoResonance = static_cast<float>(acoustic(devpiano::audio::PianoAcousticId::resonance));
     options.temperament = performance.temperament;
-    options.referencePitchA4 = devpiano::audio::TemperamentEngine::clampReferencePitch(performance.referencePitchA4);
+    options.referencePitchA4 = acoustic(devpiano::audio::PianoAcousticId::referencePitchA4);
     options.soundPerspective = performance.soundPerspective;
     options.reverbSpace = performance.reverbSpace;
-    options.reverbWet = performance.reverbWet;
+    options.reverbWet = static_cast<float>(acoustic(devpiano::audio::PianoAcousticId::reverbWet));
     options.lidPosition = performance.lidPosition;
-    options.pedalNoiseLevel = performance.pedalNoiseLevel;
-    options.feltAgeingAmount = performance.feltAgeingAmount;
+    options.pedalNoiseLevel = static_cast<float>(acoustic(devpiano::audio::PianoAcousticId::pedalNoiseLevel));
+    options.feltAgeingAmount = static_cast<float>(acoustic(devpiano::audio::PianoAcousticId::feltAgeingAmount));
     options.stretchTuningEnabled = performance.stretchTuningEnabled;
-    options.duplexResonance = juce::jlimit(0.0f, 1.0f, performance.duplexResonance);
+    options.duplexResonance = static_cast<float>(acoustic(devpiano::audio::PianoAcousticId::duplexResonance));
 
     auto copyLayersIfAvailable = [&]<typename T>(const T& perf) {
         if constexpr (requires { perf.layers; }) {

@@ -196,7 +196,6 @@ void PresetFlowSupport::applyRecordedPresetUi(const devpiano::recording::Recorde
     s.feltAgeingAmount = acoustic.feltAgeingAmount;
     s.stretchTuningEnabled = acoustic.stretchTuningEnabled;
     s.duplexResonance = acoustic.duplexResonance;
-
     s.layers = acoustic.layers;
 
     // 5. UI refresh
@@ -229,36 +228,20 @@ void PresetFlowSupport::commitPreset(const PerformancePreset& preset, bool fileB
     s.keyboardDisplay.customKeyColours = preset.customKeyColours;
 
     // 4. Acoustics
-    s.pianoBrightness = juce::jlimit(0.0f, 1.0f, preset.brightness);
-    s.pianoHammerHardness = juce::jlimit(0.0f, 1.0f, preset.hammerHardness);
-    s.hammerVoicing = preset.hammerVoicing;
-    s.pianoResonance = juce::jlimit(0.0f, 1.0f, preset.resonance);
+    applyAcousticSettingsToModel(preset, s);
     owner.audioEngine.setPianoParameters(s.pianoBrightness, s.pianoHammerHardness, s.pianoResonance);
     (void)owner.audioEngine.setHammerVoicing(s.hammerVoicing);
-    s.stretchTuningEnabled = preset.stretchTuningEnabled;
-    s.duplexResonance = juce::jlimit(0.0f, 1.0f, preset.duplexResonance);
     owner.audioEngine.setPianoTuning(s.stretchTuningEnabled, s.duplexResonance);
-    s.lidPosition = preset.lidPosition;
-    owner.audioEngine.setLidPosition(static_cast<AudioEngine::LidPosition>(preset.lidPosition));
-    s.touchVelocityCurve = preset.touchVelocityCurve;
-    owner.keyboardMidiMapper.setTouchVelocityCurve(preset.touchVelocityCurve);
-    s.unaCorda = preset.unaCorda;
-    owner.keyboardMidiMapper.setSoftPedalDown(preset.unaCorda);
-    s.temperament = preset.temperament;
-    owner.audioEngine.setTemperament(preset.temperament);
-    s.referencePitchA4 = devpiano::audio::TemperamentEngine::clampReferencePitch(preset.referencePitchA4);
+    owner.audioEngine.setLidPosition(static_cast<AudioEngine::LidPosition>(s.lidPosition));
+    owner.keyboardMidiMapper.setTouchVelocityCurve(s.touchVelocityCurve);
+    owner.keyboardMidiMapper.setSoftPedalDown(s.unaCorda);
+    owner.audioEngine.setTemperament(s.temperament);
     owner.audioEngine.setReferencePitchA4(s.referencePitchA4);
-    s.soundPerspective = preset.soundPerspective;
-    owner.audioEngine.setSoundPerspective(preset.soundPerspective);
-    s.reverbSpace = preset.reverbSpace;
-    owner.audioEngine.setReverbSpace(preset.reverbSpace);
-    s.reverbWet = juce::jlimit(0.0f, 1.0f, preset.reverbWet);
+    owner.audioEngine.setSoundPerspective(s.soundPerspective);
+    owner.audioEngine.setReverbSpace(s.reverbSpace);
     owner.audioEngine.setReverbWet(s.reverbWet);
-    s.pedalNoiseLevel = juce::jlimit(0.0f, 1.0f, preset.pedalNoiseLevel);
     owner.audioEngine.setPedalNoiseLevel(s.pedalNoiseLevel);
-    s.feltAgeingAmount = juce::jlimit(0.0f, 1.0f, preset.feltAgeingAmount);
     owner.audioEngine.setFeltAgeingAmount(s.feltAgeingAmount);
-    s.layers = preset.layers;
     owner.audioEngine.setInstrumentLayers(s.layers);
 }
 
@@ -286,23 +269,8 @@ PerformancePreset PresetFlowSupport::captureCurrentState(const juce::String& nam
     preset.previewAlpha = 0.0f;
     preset.customKeyLabels = owner.appSettings.keyboardDisplay.customKeyLabels;
     preset.customKeyColours = owner.appSettings.keyboardDisplay.customKeyColours;
-    preset.brightness = owner.appSettings.pianoBrightness;
-    preset.hammerHardness = owner.appSettings.pianoHammerHardness;
-    preset.hammerVoicing = owner.appSettings.hammerVoicing;
-    preset.resonance = owner.appSettings.pianoResonance;
-    preset.stretchTuningEnabled = owner.appSettings.stretchTuningEnabled;
-    preset.duplexResonance = owner.appSettings.duplexResonance;
-    preset.lidPosition = owner.appSettings.lidPosition;
-    preset.touchVelocityCurve = owner.appSettings.touchVelocityCurve;
+    applyAcousticSettingsToPreset(preset, owner.appSettings.getPerformanceSettingsView());
     preset.unaCorda = owner.keyboardMidiMapper.isSoftPedalDown();
-    preset.temperament = owner.appSettings.temperament;
-    preset.referencePitchA4 = owner.appSettings.referencePitchA4;
-    preset.soundPerspective = owner.appSettings.soundPerspective;
-    preset.reverbSpace = owner.appSettings.reverbSpace;
-    preset.reverbWet = owner.appSettings.reverbWet;
-    preset.pedalNoiseLevel = owner.appSettings.pedalNoiseLevel;
-    preset.feltAgeingAmount = owner.appSettings.feltAgeingAmount;
-    preset.layers = owner.appSettings.layers;
     return preset;
 }
 

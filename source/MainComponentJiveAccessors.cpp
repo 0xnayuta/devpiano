@@ -8,6 +8,7 @@
 
 #include "MainComponent.h"
 
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Diagnostics/Log.h"
 #include "UI/ComboSelection.h"
 #include "UI/QwertyComponent.h"
@@ -16,6 +17,25 @@
 #include "UI/native/StatusBarMidiDot.h"
 
 namespace {
+
+[[nodiscard]] juce::String mainKnobId(devpiano::audio::PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.mainUiControlId.data(), descriptor.mainUiControlId.size() };
+}
+
+[[nodiscard]] double mainKnobDefault(devpiano::audio::PianoAcousticId id) {
+    return devpiano::audio::pianoAcousticDescriptor(id).defaultValue;
+}
+
+[[nodiscard]] juce::String mainKnobLabelId(devpiano::audio::PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.mainLabelControlId.data(), descriptor.mainLabelControlId.size() };
+}
+
+[[nodiscard]] juce::String mainKnobLabel(devpiano::audio::PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return TRANS(juce::String(descriptor.mainLocaleKey.data(), descriptor.mainLocaleKey.size()));
+}
 
 /// Ellipsise a string to fit `maxWidth` pixels of the 14 pt UI font.
 ///
@@ -317,15 +337,19 @@ SettingsModel::BuiltinTone MainComponent::getBuiltinToneFromSettings() const {
 }
 
 float MainComponent::getPianoBrightness() const {
-    return static_cast<float>(viewHost.getSliderValue("brightness-knob", 0.5));
+    return static_cast<float>(viewHost.getSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::brightness),
+                                                      mainKnobDefault(devpiano::audio::PianoAcousticId::brightness)));
 }
 
 float MainComponent::getPianoHammerHardness() const {
-    return static_cast<float>(viewHost.getSliderValue("hardness-knob", 0.5));
+    return static_cast<float>(
+        viewHost.getSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::hammerHardness),
+                                mainKnobDefault(devpiano::audio::PianoAcousticId::hammerHardness)));
 }
 
 float MainComponent::getPianoResonance() const {
-    return static_cast<float>(viewHost.getSliderValue("resonance-knob", 0.5));
+    return static_cast<float>(viewHost.getSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::resonance),
+                                                      mainKnobDefault(devpiano::audio::PianoAcousticId::resonance)));
 }
 
 void MainComponent::setControlsValues(float masterGain, float attack, float decay, float sustain, float release) {
@@ -348,9 +372,9 @@ void MainComponent::setControlsPianoValues(SettingsModel::BuiltinTone tone, floa
     if (!viewHost.isValid()) {
         return;
     }
-    viewHost.setSliderValue("brightness-knob", brightness);
-    viewHost.setSliderValue("hardness-knob", hammerHardness);
-    viewHost.setSliderValue("resonance-knob", resonance);
+    viewHost.setSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::brightness), brightness);
+    viewHost.setSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::hammerHardness), hammerHardness);
+    viewHost.setSliderValue(mainKnobId(devpiano::audio::PianoAcousticId::resonance), resonance);
 }
 
 void MainComponent::setControlsPlaybackSpeed(double speed) {
@@ -493,9 +517,11 @@ void MainComponent::refreshControlsTexts() {
     viewHost.setText("sustain-label", TRANS("Sustain"));
     viewHost.setText("release-label", TRANS("Release"));
     viewHost.setText("tone-label", TRANS("Tone"));
-    viewHost.setText("brightness-label", TRANS("Brightness"));
-    viewHost.setText("hardness-label", TRANS("Hammer"));
-    viewHost.setText("resonance-label", TRANS("Resonance"));
+    for (const auto id :
+         { devpiano::audio::PianoAcousticId::brightness, devpiano::audio::PianoAcousticId::hammerHardness,
+           devpiano::audio::PianoAcousticId::resonance }) {
+        viewHost.setText(mainKnobLabelId(id), mainKnobLabel(id));
+    }
     viewHost.setText("preset-card-title", TRANS("Performance Preset"));
     viewHost.setText("adsr-curve-title", TRANS("ADSR Curve"));
     viewHost.setText("transport-card-title", TRANS("Transport Controls"));

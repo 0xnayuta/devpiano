@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Diagnostics/Log.h"
 #include "Plugin/PluginFlowSupport.h"
 #include "Recording/RecordedPreset.h"
@@ -358,15 +359,26 @@ void MainComponent::wireControlsPanel() {
     wireAdsrKnob("release-knob", 0.001, 3.0, 0.001, [](double v) { return juce::String(v, 3) + " s"; });
 
     // ── piano tone row (Phase 12-3) ──
-    const auto wirePianoKnob = [&wireKnob, this](const char* id, const std::function<juce::String(double)>& formatter) {
-        wireKnob(id, 0.0, 1.0, 0.01, formatter, [this] { handlePerformanceUiChanged(); });
+    const auto wirePianoKnob = [&wireKnob, this](devpiano::audio::PianoAcousticId id) {
+        const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+        const auto controlId = juce::String(descriptor.mainUiControlId.data(), descriptor.mainUiControlId.size());
+        // 旋钮读取模型域值；文本按描述符的 display 比例格式化并允许反向解析。
+        const auto formatter = [&descriptor](double v) {
+            return juce::String(
+                       static_cast<int>(std::lround(devpiano::audio::pianoAcousticDisplayValue(descriptor, v))))
+                + "%";
+        };
+        wireKnob(controlId.toRawUTF8(), descriptor.minValue, descriptor.maxValue, descriptor.uiStep, formatter,
+                 [this] { handlePerformanceUiChanged(); });
+        if (auto* slider = viewHost.find<juce::Slider>(controlId)) {
+            slider->valueFromTextFunction = [&descriptor](const juce::String& text) {
+                return devpiano::audio::pianoAcousticModelValue(descriptor, text.getDoubleValue());
+            };
+        }
     };
-    wirePianoKnob("brightness-knob",
-                  [](double v) { return juce::String(static_cast<int>(std::lround(v * 100.0))) + "%"; });
-    wirePianoKnob("hardness-knob",
-                  [](double v) { return juce::String(static_cast<int>(std::lround(v * 100.0))) + "%"; });
-    wirePianoKnob("resonance-knob",
-                  [](double v) { return juce::String(static_cast<int>(std::lround(v * 100.0))) + "%"; });
+    wirePianoKnob(devpiano::audio::PianoAcousticId::brightness);
+    wirePianoKnob(devpiano::audio::PianoAcousticId::hammerHardness);
+    wirePianoKnob(devpiano::audio::PianoAcousticId::resonance);
 
     wireKnob(
         "speed-knob", 0.5, 2.0, 0.25,

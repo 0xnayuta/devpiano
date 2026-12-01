@@ -217,6 +217,7 @@ target_sources(devpiano PRIVATE
     source/Audio/PianoVoiceResonance.h
     source/Audio/PianoWholeBodyBus.h
     source/Audio/PianoStyle.h
+    source/Audio/PianoAcousticParameterDescriptors.h
     source/Audio/InstrumentLayers.h
     source/Audio/BoundedDelayLine.h
     source/Audio/InstrumentNoteState.h
@@ -283,6 +284,7 @@ target_sources(devpiano PRIVATE
     source/UI/DevPianoLookAndFeel.cpp
     source/UI/DevPianoLookAndFeel.h
     source/Settings/SettingsModel.h
+    source/Settings/PianoAcousticParameterMapping.h
     source/Settings/AppStateBuilder.cpp
     source/Settings/AppStateBuilder.h
     source/UI/CustomKeyboard.cpp
@@ -530,6 +532,7 @@ if (BUILD_TESTS)
         source/Audio/PianoVoiceResonance.h
         source/Audio/PianoWholeBodyBus.h
         source/Audio/PianoStyle.h
+        source/Audio/PianoAcousticParameterDescriptors.h
         source/Audio/InstrumentLayers.h
         source/Audio/BoundedDelayLine.h
         source/Audio/InstrumentNoteState.h
@@ -549,6 +552,7 @@ if (BUILD_TESTS)
         source/Settings/SettingsSerialization.cpp
         source/Settings/SettingsSerialization.h
         source/Settings/SettingsModel.h
+        source/Settings/PianoAcousticParameterMapping.h
         source/UI/KeyboardTypes.h
         source/UI/RecordingTypes.h
         source/UI/PluginPanelStateBuilder.cpp
@@ -607,6 +611,7 @@ if (BUILD_TESTS)
         source/tests/MidiChannelMapperTest.cpp
         source/tests/PerformancePresetTest.cpp
         source/tests/SettingsStoreTest.cpp
+        source/tests/PianoAcousticParameterDescriptorTest.cpp
         source/tests/ExportFlowTest.cpp
         source/tests/PluginHostXmlTest.cpp
         source/tests/KeyboardHitMappingTest.cpp

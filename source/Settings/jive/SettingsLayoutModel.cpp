@@ -1,10 +1,26 @@
 #include "Settings/jive/SettingsLayoutModel.h"
 
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Locale/LocaleManager.h"
 #include "UI/jive/DesignTokens.h"
 #include "UI/jive/JiveBuilderHelpers.h"
 
 namespace devpiano::ui::jive {
+namespace {
+
+using devpiano::audio::PianoAcousticId;
+
+[[nodiscard]] juce::String acousticUiId(PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.settingsUiControlId.data(), descriptor.settingsUiControlId.size() };
+}
+
+[[nodiscard]] juce::String acousticLabel(PianoAcousticId id) {
+    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
+    return { descriptor.settingsLocaleKey.data(), descriptor.settingsLocaleKey.size() };
+}
+
+} // namespace
 
 // ============================================================================
 // Section Builders
@@ -372,74 +388,84 @@ juce::ValueTree makeAcousticsSectionTree() {
     styleCombo.setProperty("height", 24, nullptr);
     content.appendChild(settingRow(TRANS("Piano Style:"), styleCombo, "piano-style-label"), nullptr);
 
-    // Row 2: Lid Position (ComboBox)
-    auto lidCombo = node("ComboBox", "lid-position-combo");
+    // Rows 2-9: descriptor-owned acoustic control ids and labels. Enum
+    // contents and control-specific formatting stay in SettingsComponent.
+    auto lidCombo = node("ComboBox", acousticUiId(PianoAcousticId::lidPosition));
     lidCombo.setProperty("width", 300, nullptr);
     lidCombo.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Lid Position:"), lidCombo, "lid-position-label"), nullptr);
+    content.appendChild(settingRow(TRANS(acousticLabel(PianoAcousticId::lidPosition)), lidCombo, "lid-position-label"),
+                        nullptr);
 
-    // Row 3: Stretch Tuning (Checkbox)
-    auto stretchToggle = node("Checkbox", "stretch-tuning-toggle");
+    auto stretchToggle = node("Checkbox", acousticUiId(PianoAcousticId::stretchTuningEnabled));
     stretchToggle.setProperty("text", TRANS("Stretch Tuning"), nullptr);
     stretchToggle.setProperty("toggleable", true, nullptr);
     stretchToggle.setProperty("toggle-on-click", true, nullptr);
     stretchToggle.setProperty("width", 300, nullptr);
     stretchToggle.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Stretch Tuning:"), stretchToggle, "stretch-tuning-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::stretchTuningEnabled)), stretchToggle, "stretch-tuning-label"),
+        nullptr);
 
-    // Row 4: Duplex Resonance (Slider)
-    auto duplexSlider = node("Slider", "duplex-resonance-slider");
+    auto duplexSlider = node("Slider", acousticUiId(PianoAcousticId::duplexResonance));
     duplexSlider.setProperty("width", 300, nullptr);
     duplexSlider.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Duplex Resonance:"), duplexSlider, "duplex-resonance-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::duplexResonance)), duplexSlider, "duplex-resonance-label"),
+        nullptr);
 
-    // Row 2: Touch Velocity Curve (ComboBox)
-    auto curveCombo = node("ComboBox", "touch-curve-combo");
+    auto curveCombo = node("ComboBox", acousticUiId(PianoAcousticId::touchVelocityCurve));
     curveCombo.setProperty("width", 300, nullptr);
     curveCombo.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Touch Curve:"), curveCombo, "touch-curve-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::touchVelocityCurve)), curveCombo, "touch-curve-label"),
+        nullptr);
 
-    // Row 3: Temperament (ComboBox)
-    auto temperamentCombo = node("ComboBox", "temperament-combo");
+    auto temperamentCombo = node("ComboBox", acousticUiId(PianoAcousticId::temperament));
     temperamentCombo.setProperty("width", 300, nullptr);
     temperamentCombo.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Temperament:"), temperamentCombo, "temperament-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::temperament)), temperamentCombo, "temperament-label"), nullptr);
 
-    // Row 4: A4 Reference Pitch (Slider)
-    auto refPitchSlider = node("Slider", "reference-pitch-slider");
+    auto refPitchSlider = node("Slider", acousticUiId(PianoAcousticId::referencePitchA4));
     refPitchSlider.setProperty("width", 300, nullptr);
     refPitchSlider.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("A4 Reference Pitch:"), refPitchSlider, "reference-pitch-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::referencePitchA4)), refPitchSlider, "reference-pitch-label"),
+        nullptr);
 
-    // Row 5: Sound Perspective (ComboBox)
-    auto perspectiveCombo = node("ComboBox", "perspective-combo");
+    auto perspectiveCombo = node("ComboBox", acousticUiId(PianoAcousticId::soundPerspective));
     perspectiveCombo.setProperty("width", 300, nullptr);
     perspectiveCombo.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Sound Perspective:"), perspectiveCombo, "perspective-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::soundPerspective)), perspectiveCombo, "perspective-label"),
+        nullptr);
 
-    // Row 6: Reverb Space (ComboBox)
-    auto reverbSpaceCombo = node("ComboBox", "reverb-space-combo");
+    auto reverbSpaceCombo = node("ComboBox", acousticUiId(PianoAcousticId::reverbSpace));
     reverbSpaceCombo.setProperty("width", 300, nullptr);
     reverbSpaceCombo.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Reverb Space:"), reverbSpaceCombo, "reverb-space-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::reverbSpace)), reverbSpaceCombo, "reverb-space-label"),
+        nullptr);
 
-    // Row 7: Reverb Level (Slider)
-    auto reverbWetSlider = node("Slider", "reverb-wet-slider");
+    auto reverbWetSlider = node("Slider", acousticUiId(PianoAcousticId::reverbWet));
     reverbWetSlider.setProperty("width", 300, nullptr);
     reverbWetSlider.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Reverb Level:"), reverbWetSlider, "reverb-wet-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::reverbWet)), reverbWetSlider, "reverb-wet-label"), nullptr);
 
-    // Row 8: Pedal Mechanical Noise Level (Slider, Phase 32-D)
-    auto pedalNoiseSlider = node("Slider", "pedal-noise-slider");
+    auto pedalNoiseSlider = node("Slider", acousticUiId(PianoAcousticId::pedalNoiseLevel));
     pedalNoiseSlider.setProperty("width", 300, nullptr);
     pedalNoiseSlider.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Mechanical Noise:"), pedalNoiseSlider, "pedal-noise-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::pedalNoiseLevel)), pedalNoiseSlider, "pedal-noise-label"),
+        nullptr);
 
-    // Row 9: Felt Ageing Amount (Slider, Phase 32-D)
-    auto feltAgeingSlider = node("Slider", "felt-ageing-slider");
+    auto feltAgeingSlider = node("Slider", acousticUiId(PianoAcousticId::feltAgeingAmount));
     feltAgeingSlider.setProperty("width", 300, nullptr);
     feltAgeingSlider.setProperty("height", 24, nullptr);
-    content.appendChild(settingRow(TRANS("Felt Ageing:"), feltAgeingSlider, "felt-ageing-label"), nullptr);
+    content.appendChild(
+        settingRow(TRANS(acousticLabel(PianoAcousticId::feltAgeingAmount)), feltAgeingSlider, "felt-ageing-label"),
+        nullptr);
 
     card.appendChild(content, nullptr);
     return card;
