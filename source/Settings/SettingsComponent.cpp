@@ -21,22 +21,31 @@ using devpiano::audio::PianoAcousticId;
     return { descriptor.settingsUiControlId.data(), descriptor.settingsUiControlId.size() };
 }
 
-[[nodiscard]] juce::Identifier acousticProperty(PianoAcousticId id) {
-    const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
-    const juce::Identifier property(juce::String(descriptor.editingProperty.data(), descriptor.editingProperty.size()));
-    return property;
+// editingState stores every scalar acoustic parameter in the model domain
+// (enum parameters as their 0-based index, booleans as 1/0, sliders as the
+// stored value). Widgets convert at their own boundary, so reader, writer and
+// dispatcher share one representation.
+//
+// Identifiers are interned by JUCE and the table never changes, so the whole
+// column is built once; dispatch then compares interned strings, not freshly
+// allocated ones per UI event.
+[[nodiscard]] const juce::Identifier& acousticProperty(PianoAcousticId id) {
+    static const auto properties = [] {
+        std::array<juce::Identifier, static_cast<std::size_t>(PianoAcousticId::count)> result;
+        for (std::size_t index = 0; index < result.size(); ++index) {
+            const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(static_cast<PianoAcousticId>(index));
+            if (!descriptor.editingProperty.empty()) {
+                result[index] = juce::Identifier(
+                    juce::String(descriptor.editingProperty.data(), descriptor.editingProperty.size()));
+            }
+        }
+        return result;
+    }();
+    return properties[static_cast<std::size_t>(id)];
 }
 
 [[nodiscard]] double acousticValue(const SettingsModel::PerformanceSettingsView& view, PianoAcousticId id) {
     return devpiano::settings::readPianoAcousticValue(view, id);
-}
-
-[[nodiscard]] double acousticValue(const SettingsModel& model, PianoAcousticId id) {
-    return acousticValue(model.getPerformanceSettingsView(), id);
-}
-
-[[nodiscard]] double acousticMax(PianoAcousticId id) {
-    return devpiano::audio::pianoAcousticDescriptor(id).maxValue;
 }
 } // namespace
 
@@ -399,23 +408,49 @@ void SettingsComponent::wireLocaleAndActionControls() {
 }
 
 void SettingsComponent::wireAcousticControls() {
-    const auto wirePercentSlider = [this](juce::Slider* slider, PianoAcousticId id) {
+    // Every acoustic widget writes the model-domain value into editingState via
+    // acousticProperty(id); applyDisplayProperty resolves the same id from the
+    // descriptor table. Widgets convert at their own boundary, so the property
+    // only ever holds the stored value.
+    const auto wireSlider = [this](juce::Slider* slider, PianoAcousticId id) {
         if (slider == nullptr) {
             return;
         }
         const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
-        slider->setRange(descriptor.minValue * descriptor.uiScale, descriptor.maxValue * descriptor.uiScale,
-                         descriptor.uiStep * descriptor.uiScale);
+        const auto suffix = devpiano::audio::pianoAcousticDisplaySuffix(descriptor);
+        const auto suffixWidth = suffix.size() > 1 ? 65 : 55;
+
+        slider->setRange(devpiano::audio::pianoAcousticDisplayValue(descriptor, descriptor.minValue),
+                         devpiano::audio::pianoAcousticDisplayValue(descriptor, descriptor.maxValue),
+                         devpiano::audio::pianoAcousticDisplayStep(descriptor));
         slider->setSliderStyle(juce::Slider::LinearHorizontal);
-        slider->setTextBoxStyle(juce::Slider::TextBoxRight, false, 55, 20);
-        slider->setTextValueSuffix("%");
+        slider->setTextBoxStyle(juce::Slider::TextBoxRight, false, suffixWidth, 20);
+        slider->setNumDecimalPlacesToDisplay(devpiano::audio::pianoAcousticDisplayDecimals(descriptor));
+        slider->setTextValueSuffix(juce::String(suffix.data(), suffix.size()));
         if (model != nullptr) {
-            slider->setValue(acousticValue(*model, id) * descriptor.uiScale, juce::dontSendNotification);
+            slider->setValue(devpiano::audio::pianoAcousticDisplayValue(
+                                 descriptor, acousticValue(model->getPerformanceSettingsView(), id)),
+                             juce::dontSendNotification);
         }
         slider->onValueChange = [this, slider, id] {
             const auto& current = devpiano::audio::pianoAcousticDescriptor(id);
-            editingState.setProperty(acousticProperty(id), static_cast<float>(slider->getValue() / current.uiScale),
-                                     nullptr);
+            editingState.setProperty(acousticProperty(id),
+                                     devpiano::audio::pianoAcousticModelValue(current, slider->getValue()), nullptr);
+        };
+    };
+
+    // Combo items keep 1-based selected ids; editingState stores the 0-based
+    // model index so the dispatcher needs no per-control special case.
+    const auto wireCombo = [this](juce::ComboBox* combo, PianoAcousticId id) {
+        if (combo == nullptr) {
+            return;
+        }
+        if (model != nullptr) {
+            combo->setSelectedId(1 + static_cast<int>(acousticValue(model->getPerformanceSettingsView(), id)),
+                                 juce::dontSendNotification);
+        }
+        combo->onChange = [this, combo, id] {
+            editingState.setProperty(acousticProperty(id), combo->getSelectedId() - 1, nullptr);
         };
     };
 
@@ -428,117 +463,43 @@ void SettingsComponent::wireAcousticControls() {
             }
             const int selectedId = pianoStyleCombo->getSelectedId();
             if (selectedId >= 2) {
-                const auto style = static_cast<devpiano::audio::PianoStyle>(selectedId - 1);
-                applyPianoStyle(style);
+                applyPianoStyle(static_cast<devpiano::audio::PianoStyle>(selectedId - 1));
             }
         };
     }
-    if (lidPositionCombo != nullptr) {
-        rebuildLidPositionCombo();
-        if (model != nullptr) {
-            lidPositionCombo->setSelectedId(1 + static_cast<int>(acousticValue(*model, PianoAcousticId::lidPosition)),
-                                            juce::dontSendNotification);
-        }
-        lidPositionCombo->onChange = [this] {
-            editingState.setProperty(acousticProperty(PianoAcousticId::lidPosition), lidPositionCombo->getSelectedId(),
-                                     nullptr);
-        };
-    }
+
+    rebuildLidPositionCombo();
+    wireCombo(lidPositionCombo, PianoAcousticId::lidPosition);
+    rebuildTouchCurveCombo();
+    wireCombo(touchCurveCombo, PianoAcousticId::touchVelocityCurve);
+    rebuildTemperamentCombo();
+    wireCombo(temperamentCombo, PianoAcousticId::temperament);
+    rebuildPerspectiveCombo();
+    wireCombo(perspectiveCombo, PianoAcousticId::soundPerspective);
+    rebuildReverbSpaceCombo();
+    wireCombo(reverbSpaceCombo, PianoAcousticId::reverbSpace);
+
+    wireSlider(duplexResonanceSlider, PianoAcousticId::duplexResonance);
+    wireSlider(referencePitchSlider, PianoAcousticId::referencePitchA4);
+    wireSlider(reverbWetSlider, PianoAcousticId::reverbWet);
+    wireSlider(pedalNoiseSlider, PianoAcousticId::pedalNoiseLevel);
+    wireSlider(feltAgeingSlider, PianoAcousticId::feltAgeingAmount);
+
     if (stretchTuningToggle != nullptr) {
         stretchTuningToggle->setToggleable(true);
         stretchTuningToggle->setClickingTogglesState(true);
         if (model != nullptr) {
-            stretchTuningToggle->setToggleState(acousticValue(*model, PianoAcousticId::stretchTuningEnabled) != 0.0,
-                                                juce::dontSendNotification);
+            stretchTuningToggle->setToggleState(
+                acousticValue(model->getPerformanceSettingsView(), PianoAcousticId::stretchTuningEnabled) != 0.0,
+                juce::dontSendNotification);
         }
         stretchTuningToggle->onStateChange = [this] {
-            if (isApplyingStyle) {
-                return;
-            }
             editingState.setProperty(acousticProperty(PianoAcousticId::stretchTuningEnabled),
-                                     stretchTuningToggle->getToggleState(), nullptr);
+                                     stretchTuningToggle->getToggleState() ? 1.0 : 0.0, nullptr);
         };
     }
-    if (duplexResonanceSlider != nullptr) {
-        const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(PianoAcousticId::duplexResonance);
-        duplexResonanceSlider->setRange(descriptor.minValue, descriptor.maxValue, descriptor.uiStep);
-        duplexResonanceSlider->setSliderStyle(juce::Slider::LinearHorizontal);
-        duplexResonanceSlider->setTextBoxStyle(juce::Slider::TextBoxRight, false, 55, 20);
-        duplexResonanceSlider->setNumDecimalPlacesToDisplay(2);
-        if (model != nullptr) {
-            duplexResonanceSlider->setValue(acousticValue(*model, PianoAcousticId::duplexResonance),
-                                            juce::dontSendNotification);
-        }
-        duplexResonanceSlider->onValueChange = [this] {
-            editingState.setProperty(acousticProperty(PianoAcousticId::duplexResonance),
-                                     static_cast<float>(duplexResonanceSlider->getValue()), nullptr);
-        };
-    }
-    if (touchCurveCombo != nullptr) {
-        rebuildTouchCurveCombo();
-        if (model != nullptr) {
-            touchCurveCombo->setSelectedId(
-                1 + static_cast<int>(acousticValue(*model, PianoAcousticId::touchVelocityCurve)),
-                juce::dontSendNotification);
-        }
-        touchCurveCombo->onChange = [this] {
-            editingState.setProperty(acousticProperty(PianoAcousticId::touchVelocityCurve),
-                                     touchCurveCombo->getSelectedId(), nullptr);
-        };
-    }
-    if (temperamentCombo != nullptr) {
-        rebuildTemperamentCombo();
-        if (model != nullptr) {
-            temperamentCombo->setSelectedId(1 + static_cast<int>(acousticValue(*model, PianoAcousticId::temperament)),
-                                            juce::dontSendNotification);
-        }
-        temperamentCombo->onChange = [this] {
-            editingState.setProperty(acousticProperty(PianoAcousticId::temperament), temperamentCombo->getSelectedId(),
-                                     nullptr);
-        };
-    }
-    if (referencePitchSlider != nullptr) {
-        const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(PianoAcousticId::referencePitchA4);
-        referencePitchSlider->setRange(descriptor.minValue, descriptor.maxValue, descriptor.uiStep);
-        referencePitchSlider->setSliderStyle(juce::Slider::LinearHorizontal);
-        referencePitchSlider->setTextBoxStyle(juce::Slider::TextBoxRight, false, 65, 20);
-        referencePitchSlider->setTextValueSuffix(" Hz");
-        if (model != nullptr) {
-            referencePitchSlider->setValue(acousticValue(*model, PianoAcousticId::referencePitchA4),
-                                           juce::dontSendNotification);
-        }
-        referencePitchSlider->onValueChange = [this] {
-            editingState.setProperty(acousticProperty(PianoAcousticId::referencePitchA4),
-                                     referencePitchSlider->getValue(), nullptr);
-        };
-    }
-    if (perspectiveCombo != nullptr) {
-        rebuildPerspectiveCombo();
-        if (model != nullptr) {
-            perspectiveCombo->setSelectedId(
-                1 + static_cast<int>(acousticValue(*model, PianoAcousticId::soundPerspective)),
-                juce::dontSendNotification);
-        }
-        perspectiveCombo->onChange = [this] {
-            editingState.setProperty(acousticProperty(PianoAcousticId::soundPerspective),
-                                     perspectiveCombo->getSelectedId(), nullptr);
-        };
-    }
-    if (reverbSpaceCombo != nullptr) {
-        rebuildReverbSpaceCombo();
-        if (model != nullptr) {
-            reverbSpaceCombo->setSelectedId(1 + static_cast<int>(acousticValue(*model, PianoAcousticId::reverbSpace)),
-                                            juce::dontSendNotification);
-        }
-        reverbSpaceCombo->onChange = [this] {
-            editingState.setProperty(acousticProperty(PianoAcousticId::reverbSpace), reverbSpaceCombo->getSelectedId(),
-                                     nullptr);
-        };
-    }
-    wirePercentSlider(reverbWetSlider, PianoAcousticId::reverbWet);
-    wirePercentSlider(pedalNoiseSlider, PianoAcousticId::pedalNoiseLevel);
-    wirePercentSlider(feltAgeingSlider, PianoAcousticId::feltAgeingAmount);
 }
+
 void SettingsComponent::wireAppearanceAndLocaleControls() {
     wireAppearanceControls();
     wireLocaleAndActionControls();
@@ -777,6 +738,11 @@ void SettingsComponent::syncEditingStateFromModel() {
         return;
     }
 
+    // Widgets show the display domain; editingState always carries the model
+    // domain. pianoAcousticDisplayValue keeps the historic float rounding for
+    // percent sliders (a 0.005f reverb level must still show as 1%).
+    const auto& view = model->getPerformanceSettingsView();
+
     editingState.removeListener(this);
     if (pianoVoiceCountCombo != nullptr) {
         pianoVoiceCountCombo->setSelectedId(model->pianoVoiceCount, juce::dontSendNotification);
@@ -797,80 +763,50 @@ void SettingsComponent::syncEditingStateFromModel() {
     if (sustainPolicyCombo != nullptr) {
         editingState.setProperty("sustainPolicy", 1 + static_cast<int>(model->sustainPolicy), nullptr);
     }
-    const auto syncAcousticValue = [this](PianoAcousticId id) {
-        editingState.setProperty(acousticProperty(id), acousticValue(*model, id), nullptr);
+
+    const auto syncSlider = [this, &view](juce::Slider* slider, PianoAcousticId id) {
+        const auto value = acousticValue(view, id);
+        if (slider != nullptr) {
+            slider->setValue(
+                devpiano::audio::pianoAcousticDisplayValue(devpiano::audio::pianoAcousticDescriptor(id), value),
+                juce::dontSendNotification);
+        }
+        editingState.setProperty(acousticProperty(id), value, nullptr);
+    };
+    const auto syncCombo = [this, &view](juce::ComboBox* combo, PianoAcousticId id) {
+        const auto value = acousticValue(view, id);
+        if (combo != nullptr) {
+            combo->setSelectedId(1 + static_cast<int>(value), juce::dontSendNotification);
+        }
+        editingState.setProperty(acousticProperty(id), value, nullptr);
+    };
+    // Brightness/hammerHardness/resonance have no control in this window; their
+    // editing properties still mirror the model for the style combo and listeners.
+    const auto syncProperty = [this, &view](PianoAcousticId id) {
+        editingState.setProperty(acousticProperty(id), acousticValue(view, id), nullptr);
     };
 
-    if (lidPositionCombo != nullptr) {
-        lidPositionCombo->setSelectedId(1 + static_cast<int>(acousticValue(*model, PianoAcousticId::lidPosition)),
-                                        juce::dontSendNotification);
-        editingState.setProperty(acousticProperty(PianoAcousticId::lidPosition),
-                                 1 + static_cast<int>(acousticValue(*model, PianoAcousticId::lidPosition)), nullptr);
-    }
+    syncCombo(lidPositionCombo, PianoAcousticId::lidPosition);
     if (stretchTuningToggle != nullptr) {
-        stretchTuningToggle->setToggleState(acousticValue(*model, PianoAcousticId::stretchTuningEnabled) != 0.0,
+        stretchTuningToggle->setToggleState(acousticValue(view, PianoAcousticId::stretchTuningEnabled) != 0.0,
                                             juce::dontSendNotification);
-        editingState.setProperty(acousticProperty(PianoAcousticId::stretchTuningEnabled),
-                                 stretchTuningToggle->getToggleState(), nullptr);
     }
-    if (duplexResonanceSlider != nullptr) {
-        duplexResonanceSlider->setValue(acousticValue(*model, PianoAcousticId::duplexResonance),
-                                        juce::dontSendNotification);
-        syncAcousticValue(PianoAcousticId::duplexResonance);
-    }
-    syncAcousticValue(PianoAcousticId::brightness);
-    syncAcousticValue(PianoAcousticId::hammerHardness);
-    syncAcousticValue(PianoAcousticId::resonance);
+    editingState.setProperty(acousticProperty(PianoAcousticId::stretchTuningEnabled),
+                             acousticValue(view, PianoAcousticId::stretchTuningEnabled), nullptr);
+    syncSlider(duplexResonanceSlider, PianoAcousticId::duplexResonance);
+    syncProperty(PianoAcousticId::brightness);
+    syncProperty(PianoAcousticId::hammerHardness);
+    syncProperty(PianoAcousticId::resonance);
     updatePianoStyleComboFromModel();
-    if (touchCurveCombo != nullptr) {
-        touchCurveCombo->setSelectedId(1 + static_cast<int>(acousticValue(*model, PianoAcousticId::touchVelocityCurve)),
-                                       juce::dontSendNotification);
-        editingState.setProperty(acousticProperty(PianoAcousticId::touchVelocityCurve),
-                                 1 + static_cast<int>(acousticValue(*model, PianoAcousticId::touchVelocityCurve)),
-                                 nullptr);
-    }
-    if (temperamentCombo != nullptr) {
-        temperamentCombo->setSelectedId(1 + static_cast<int>(acousticValue(*model, PianoAcousticId::temperament)),
-                                        juce::dontSendNotification);
-        editingState.setProperty(acousticProperty(PianoAcousticId::temperament),
-                                 1 + static_cast<int>(acousticValue(*model, PianoAcousticId::temperament)), nullptr);
-    }
-    if (referencePitchSlider != nullptr) {
-        referencePitchSlider->setValue(acousticValue(*model, PianoAcousticId::referencePitchA4),
-                                       juce::dontSendNotification);
-        syncAcousticValue(PianoAcousticId::referencePitchA4);
-    }
-    if (perspectiveCombo != nullptr) {
-        perspectiveCombo->setSelectedId(1 + static_cast<int>(acousticValue(*model, PianoAcousticId::soundPerspective)),
-                                        juce::dontSendNotification);
-        editingState.setProperty(acousticProperty(PianoAcousticId::soundPerspective),
-                                 1 + static_cast<int>(acousticValue(*model, PianoAcousticId::soundPerspective)),
-                                 nullptr);
-    }
-    if (reverbSpaceCombo != nullptr) {
-        reverbSpaceCombo->setSelectedId(1 + static_cast<int>(acousticValue(*model, PianoAcousticId::reverbSpace)),
-                                        juce::dontSendNotification);
-        editingState.setProperty(acousticProperty(PianoAcousticId::reverbSpace),
-                                 1 + static_cast<int>(acousticValue(*model, PianoAcousticId::reverbSpace)), nullptr);
-    }
-    if (reverbWetSlider != nullptr) {
-        const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(PianoAcousticId::reverbWet);
-        reverbWetSlider->setValue(acousticValue(*model, PianoAcousticId::reverbWet) * descriptor.uiScale,
-                                  juce::dontSendNotification);
-        syncAcousticValue(PianoAcousticId::reverbWet);
-    }
-    if (pedalNoiseSlider != nullptr) {
-        const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(PianoAcousticId::pedalNoiseLevel);
-        pedalNoiseSlider->setValue(acousticValue(*model, PianoAcousticId::pedalNoiseLevel) * descriptor.uiScale,
-                                   juce::dontSendNotification);
-        syncAcousticValue(PianoAcousticId::pedalNoiseLevel);
-    }
-    if (feltAgeingSlider != nullptr) {
-        const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(PianoAcousticId::feltAgeingAmount);
-        feltAgeingSlider->setValue(acousticValue(*model, PianoAcousticId::feltAgeingAmount) * descriptor.uiScale,
-                                   juce::dontSendNotification);
-        syncAcousticValue(PianoAcousticId::feltAgeingAmount);
-    }
+    syncCombo(touchCurveCombo, PianoAcousticId::touchVelocityCurve);
+    syncCombo(temperamentCombo, PianoAcousticId::temperament);
+    syncSlider(referencePitchSlider, PianoAcousticId::referencePitchA4);
+    syncCombo(perspectiveCombo, PianoAcousticId::soundPerspective);
+    syncCombo(reverbSpaceCombo, PianoAcousticId::reverbSpace);
+    syncSlider(reverbWetSlider, PianoAcousticId::reverbWet);
+    syncSlider(pedalNoiseSlider, PianoAcousticId::pedalNoiseLevel);
+    syncSlider(feltAgeingSlider, PianoAcousticId::feltAgeingAmount);
+
     editingState.setProperty("languageCode", model->languageCode, nullptr);
     editingState.setProperty("keySignature", model->keySignature, nullptr);
     editingState.setProperty("midiTranspose", model->midiTranspose, nullptr);
@@ -1025,46 +961,19 @@ void SettingsComponent::applyPianoStyle(devpiano::audio::PianoStyle style) {
     if (params == nullptr) {
         return;
     }
-    const juce::ScopedValueSetter<bool> styleGuard(isApplyingStyle, true);
 
+    // Style parameters are trusted constants; the scalar writer clamps them and
+    // the shared resync pushes model values into every widget, so this path has
+    // no per-parameter literals of its own.
     devpiano::settings::applyPianoStyleParametersToView(*model, *params);
-
-    if (lidPositionCombo != nullptr) {
-        lidPositionCombo->setSelectedId(1 + static_cast<int>(model->lidPosition), juce::dontSendNotification);
-    }
-    if (reverbSpaceCombo != nullptr) {
-        reverbSpaceCombo->setSelectedId(1 + static_cast<int>(model->reverbSpace), juce::dontSendNotification);
-    }
-    if (reverbWetSlider != nullptr) {
-        reverbWetSlider->setValue(model->reverbWet * 100.0f, juce::dontSendNotification);
-    }
-    if (stretchTuningToggle != nullptr) {
-        stretchTuningToggle->setToggleState(model->stretchTuningEnabled, juce::dontSendNotification);
-    }
-    if (duplexResonanceSlider != nullptr) {
-        duplexResonanceSlider->setValue(model->duplexResonance, juce::dontSendNotification);
-    }
-    if (feltAgeingSlider != nullptr) {
-        feltAgeingSlider->setValue(model->feltAgeingAmount * 100.0f, juce::dontSendNotification);
-    }
-
-    editingState.removeListener(this);
-    editingState.setProperty("pianoBrightness", model->pianoBrightness, nullptr);
-    editingState.setProperty("pianoHammerHardness", model->pianoHammerHardness, nullptr);
-    editingState.setProperty("pianoResonance", model->pianoResonance, nullptr);
-    editingState.setProperty("stretchTuningEnabled", model->stretchTuningEnabled, nullptr);
-    editingState.setProperty("duplexResonance", model->duplexResonance, nullptr);
-    editingState.setProperty("lidPosition", 1 + static_cast<int>(model->lidPosition), nullptr);
-    editingState.setProperty("feltAgeingAmount", model->feltAgeingAmount, nullptr);
-    editingState.setProperty("reverbSpace", 1 + static_cast<int>(model->reverbSpace), nullptr);
-    editingState.setProperty("reverbWet", model->reverbWet, nullptr);
-    editingState.addListener(this);
+    updatePianoStyleFromModel();
 
     setDirty(true);
     if (onDisplaySettingsChanged) {
         onDisplaySettingsChanged();
     }
 }
+
 void SettingsComponent::rebuildTouchCurveCombo() {
     if (touchCurveCombo == nullptr) {
         return;
@@ -1415,95 +1324,24 @@ bool SettingsComponent::applyDisplayProperty(const juce::Identifier& prop) {
             return true;
         }
     }
-    const auto applyComboAcoustic = [this](PianoAcousticId id) {
-        const auto selectedId = static_cast<int>(editingState[acousticProperty(id)]);
-        const auto maxSelectedId = static_cast<int>(acousticMax(id)) + 1;
-        if (selectedId < 1 || selectedId > maxSelectedId) {
+
+    // Acoustic dispatch is descriptor-driven: the same identifier written by the
+    // control wiring is resolved back to its parameter id here, so renaming an
+    // editing property in the table cannot desynchronise writer and reader.
+    for (const auto& descriptor : devpiano::audio::pianoAcousticDescriptors) {
+        if (descriptor.editingProperty.empty() || prop != acousticProperty(descriptor.id)) {
+            continue;
+        }
+        if (!devpiano::settings::writePianoAcousticValue(*model, descriptor.id,
+                                                         static_cast<double>(editingState[prop]))) {
             return false;
         }
-        devpiano::settings::writePianoAcousticValue(*model, id, selectedId - 1);
+        if (descriptor.styleIdentity) {
+            updatePianoStyleComboFromModel();
+        }
         return true;
-    };
+    }
 
-    if (propName == "lidPosition") {
-        if (applyComboAcoustic(PianoAcousticId::lidPosition)) {
-            updatePianoStyleComboFromModel();
-            return true;
-        }
-    }
-    if (propName == "touchVelocityCurve") {
-        if (applyComboAcoustic(PianoAcousticId::touchVelocityCurve)) {
-            return true;
-        }
-    }
-    if (propName == "temperament") {
-        if (applyComboAcoustic(PianoAcousticId::temperament)) {
-            return true;
-        }
-    }
-    if (propName == "referencePitchA4") {
-        devpiano::settings::writePianoAcousticValue(*model, PianoAcousticId::referencePitchA4,
-                                                    static_cast<double>(editingState[prop]));
-        return true;
-    }
-    if (propName == "soundPerspective") {
-        if (applyComboAcoustic(PianoAcousticId::soundPerspective)) {
-            return true;
-        }
-    }
-    if (propName == "reverbSpace") {
-        if (applyComboAcoustic(PianoAcousticId::reverbSpace)) {
-            updatePianoStyleComboFromModel();
-            return true;
-        }
-    }
-    if (propName == "reverbWet") {
-        devpiano::settings::writePianoAcousticValue(*model, PianoAcousticId::reverbWet,
-                                                    static_cast<double>(editingState[prop]));
-        updatePianoStyleComboFromModel();
-        return true;
-    }
-    if (propName == "pedalNoiseLevel") {
-        devpiano::settings::writePianoAcousticValue(*model, PianoAcousticId::pedalNoiseLevel,
-                                                    static_cast<double>(editingState[prop]));
-        return true;
-    }
-    if (propName == "feltAgeingAmount") {
-        devpiano::settings::writePianoAcousticValue(*model, PianoAcousticId::feltAgeingAmount,
-                                                    static_cast<double>(editingState[prop]));
-        updatePianoStyleComboFromModel();
-        return true;
-    }
-    if (propName == "stretchTuningEnabled") {
-        devpiano::settings::writePianoAcousticValue(*model, PianoAcousticId::stretchTuningEnabled,
-                                                    static_cast<bool>(editingState[prop]) ? 1.0 : 0.0);
-        updatePianoStyleComboFromModel();
-        return true;
-    }
-    if (propName == "duplexResonance") {
-        devpiano::settings::writePianoAcousticValue(*model, PianoAcousticId::duplexResonance,
-                                                    static_cast<double>(editingState[prop]));
-        updatePianoStyleComboFromModel();
-        return true;
-    }
-    if (propName == "pianoBrightness") {
-        devpiano::settings::writePianoAcousticValue(*model, PianoAcousticId::brightness,
-                                                    static_cast<double>(editingState[prop]));
-        updatePianoStyleComboFromModel();
-        return true;
-    }
-    if (propName == "pianoHammerHardness") {
-        devpiano::settings::writePianoAcousticValue(*model, PianoAcousticId::hammerHardness,
-                                                    static_cast<double>(editingState[prop]));
-        updatePianoStyleComboFromModel();
-        return true;
-    }
-    if (propName == "pianoResonance") {
-        devpiano::settings::writePianoAcousticValue(*model, PianoAcousticId::resonance,
-                                                    static_cast<double>(editingState[prop]));
-        updatePianoStyleComboFromModel();
-        return true;
-    }
     return false;
 }
 
