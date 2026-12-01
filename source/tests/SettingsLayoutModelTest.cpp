@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 
+#include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Settings/SettingsComponent.h"
 #include "Settings/SettingsModel.h"
 #include "Settings/jive/SettingsLayoutModel.h"
@@ -42,6 +43,8 @@ public:
         testSettingsComponentRefreshTextsPreservesScroll();
         devpiano::test::drainMessages(2);
         testSettingsComponentMouseWheelIsolation();
+        devpiano::test::drainMessages(2);
+        testAcousticPercentSliderRoundTripsThroughModel();
         devpiano::test::drainMessages(2);
     }
 
@@ -279,6 +282,72 @@ private:
         // 3. Simulating mouse wheel event originating from background (comp itself)
         comp->mouseWheelMove(makeEvent(comp.get()), wheelDetails);
         expect(vp->getViewPositionY() > 0, "wheel event on background MUST scroll the Viewport");
+        comp.reset();
+        devpiano::test::drainMessages(2);
+    }
+
+    void testAcousticPercentSliderRoundTripsThroughModel() {
+        beginTest("percent acoustic slider round-trips model -> display -> model");
+
+        juce::AudioDeviceManager dm;
+        SettingsModel model;
+        model.reverbWet = 0.37f;
+        auto comp = std::make_unique<SettingsComponent>(dm, nullptr, &model);
+        comp->setSize(680, 500);
+        devpiano::test::drainMessages(2);
+
+        juce::Viewport* vp = nullptr;
+        for (int i = 0; i < comp->getNumChildComponents(); ++i) {
+            if (auto* candidate = dynamic_cast<juce::Viewport*>(comp->getChildComponent(i))) {
+                vp = candidate;
+                break;
+            }
+        }
+        expect(vp != nullptr, "SettingsComponent must contain a Viewport");
+        if (vp == nullptr || vp->getViewedComponent() == nullptr) {
+            return;
+        }
+
+        const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(devpiano::audio::PianoAcousticId::reverbWet);
+        auto* slider = dynamic_cast<juce::Slider*>(findComponentInTree(
+            *vp->getViewedComponent(),
+            juce::String(descriptor.settingsUiControlId.data(), descriptor.settingsUiControlId.size())));
+        expect(slider != nullptr, "reverb wet slider must exist under its descriptor control id");
+        if (slider == nullptr) {
+            comp.reset();
+            return;
+        }
+
+        // 显示域是 0..100，步长 1；模型域保持 0..1。
+        expectWithinAbsoluteError(slider->getMinimum(), 0.0, 1e-9);
+        expectWithinAbsoluteError(slider->getMaximum(), 100.0, 1e-9);
+        expectWithinAbsoluteError(slider->getInterval(), 1.0, 1e-9);
+        expectWithinAbsoluteError(slider->getValue(), 37.0, 1e-6);
+
+        // 拖动到 42% 必须只改模型域值，且派生模型值仍落在 [0,1]。
+        slider->setValue(42.0, juce::sendNotificationSync);
+        devpiano::test::drainMessages(2);
+        expectWithinAbsoluteError(model.reverbWet, 0.42f, 1e-6f);
+
+        // 半步值：0.005 在 float 精度下是精确 0.5，应显示 1% 而不是空滑块。
+        // refreshTexts 会重建整棵控件树，因此重新查找滑块。
+        model.reverbWet = 0.005f;
+        comp->refreshTexts();
+        devpiano::test::drainMessages(2);
+        auto* refreshedViewport = dynamic_cast<juce::Viewport*>(comp->getChildComponent(0));
+        expect(refreshedViewport != nullptr && refreshedViewport->getViewedComponent() != nullptr);
+        if (refreshedViewport == nullptr || refreshedViewport->getViewedComponent() == nullptr) {
+            comp.reset();
+            return;
+        }
+        auto* refreshedSlider = dynamic_cast<juce::Slider*>(findComponentInTree(
+            *refreshedViewport->getViewedComponent(),
+            juce::String(descriptor.settingsUiControlId.data(), descriptor.settingsUiControlId.size())));
+        expect(refreshedSlider != nullptr, "reverb wet slider must survive a rebuild");
+        if (refreshedSlider != nullptr) {
+            expectWithinAbsoluteError(refreshedSlider->getValue(), 1.0, 1e-6);
+        }
+
         comp.reset();
         devpiano::test::drainMessages(2);
     }
