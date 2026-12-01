@@ -257,10 +257,10 @@ bool exportTakeAsWavFile(const devpiano::recording::RecordingTake& take, const j
                     instrumentNotes.append(instrumentMidiBuffer, metadata, 1);
                 }
                 if (metadata.numBytes == 3 && (metadata.data[0] & 0xf0) == 0xb0) {
-                    auto& state = pedalState[metadata.data[0] & 0x0f];
+                    auto& state = pedalState[static_cast<std::size_t>(metadata.data[0] & 0x0f)];
                     const auto controller = metadata.data[1];
                     if (controller == 64 || controller == 66 || controller == 67) {
-                        state[controller == 64 ? 0 : controller - 65] = metadata.data[2];
+                        state[static_cast<std::size_t>(controller == 64 ? 0 : controller - 65)] = metadata.data[2];
                     } else if (controller == 121) {
                         state.fill(0);
                     }

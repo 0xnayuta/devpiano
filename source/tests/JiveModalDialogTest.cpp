@@ -167,7 +167,7 @@ private:
             // Inject user keypresses: newline and characters
             notesEd->keyPressed(juce::KeyPress(juce::KeyPress::returnKey));
             for (const auto c : { 'L', 'i', 'n', 'e', ' ', '2' }) {
-                notesEd->keyPressed(juce::KeyPress(c, 0, c));
+                notesEd->keyPressed(juce::KeyPress(static_cast<int>(c), 0, static_cast<juce::juce_wchar>(c)));
             }
 
             expectEquals(notesEd->getText(), juce::String("Line 1\nLine 2"));

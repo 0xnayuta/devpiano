@@ -157,7 +157,10 @@ static_assert(pianoAcousticRequiredKeysArePresent(),
     for (const auto& descriptor : pianoAcousticDescriptors) {
         switch (descriptor.displayUnit) {
         case PianoAcousticUnit::percent:
-            if (descriptor.uiScale == kPianoAcousticNoUiScale) {
+            // percent 必须真正放大到显示域，所以用严格大于表达"已缩放"。
+            // 这样也避开浮点相等比较：Clang 的 -Wfloat-equal 会把任何 == / !=
+            // 当成潜在精度缺陷，而这里比较的是表内编译期常量。
+            if (!(descriptor.uiScale > kPianoAcousticNoUiScale)) {
                 return false;
             }
             break;

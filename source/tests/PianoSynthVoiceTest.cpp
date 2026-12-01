@@ -1155,9 +1155,9 @@ private:
             expect(lowL > 0.0f && lowR > 0.0f, "spruce filter maintains DC/low-frequency path");
 
             const auto sineResponse = [](double frequency) {
-                PianoWholeBodyBus::SpruceSoundboardFilter filter;
-                filter.updateCoefficients(kSampleRate);
-                filter.reset();
+                PianoWholeBodyBus::SpruceSoundboardFilter responseFilter;
+                responseFilter.updateCoefficients(kSampleRate);
+                responseFilter.reset();
                 double sum = 0.0;
                 auto count = 0;
                 for (auto i = 0; i < 4096; ++i) {
@@ -1165,7 +1165,7 @@ private:
                     const auto input = static_cast<float>(std::sin(phase));
                     auto left = input;
                     auto right = input;
-                    filter.processStereo(left, right);
+                    responseFilter.processStereo(left, right);
                     if (i >= 2048) {
                         sum += static_cast<double>(left) * left + static_cast<double>(right) * right;
                         count += 2;
