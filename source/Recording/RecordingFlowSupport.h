@@ -37,6 +37,18 @@ struct RecordingFlowStatus {
 
 [[nodiscard]] bool shouldRestoreKeyboardFocus(RecordingFlowCommand command) noexcept;
 
+// Resume priority is explicit so a paused seek cannot be overwritten by the
+// cursor captured at pause time. A pending engine seek always wins, followed
+// by an idle seek, the paused cursor, and finally the engine position.
+enum class PlaybackResumeSource : std::uint8_t { pendingSeek, idleSeek, pausedCursor, enginePosition };
+
+[[nodiscard]] PlaybackResumeSource choosePlaybackResumeSource(bool hasPendingSeek, bool hasIdleSeek,
+                                                              bool hasPausedCursor) noexcept;
+
+enum class PlaybackSeekRoute : std::uint8_t { live, idle };
+
+[[nodiscard]] PlaybackSeekRoute choosePlaybackSeekRoute(ui::RecordingState state) noexcept;
+
 // ---- UI state ↔ flow-state mapping ----
 // Exposed for the RecordingSessionController and its unit tests: the transport
 // buttons operate on ui::RecordingState while the flow state machine works on

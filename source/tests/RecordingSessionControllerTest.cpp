@@ -131,6 +131,20 @@ public:
         testStateAfterCommand();
         testKeyboardFocusRestore();
         testCountInEligibility();
+        testPlaybackResumePriority();
+    }
+
+    void testPlaybackResumePriority() {
+        testCase("paused playback resume prefers a pending seek, then an idle seek, then the pause cursor", [&] {
+            expect(choosePlaybackResumeSource(true, true, true) == PlaybackResumeSource::pendingSeek);
+            expect(choosePlaybackResumeSource(false, true, true) == PlaybackResumeSource::idleSeek);
+            expect(choosePlaybackResumeSource(false, false, true) == PlaybackResumeSource::pausedCursor);
+            expect(choosePlaybackResumeSource(false, false, false) == PlaybackResumeSource::enginePosition);
+            expect(choosePlaybackSeekRoute(RecordingUiState::playing) == PlaybackSeekRoute::live);
+            expect(choosePlaybackSeekRoute(RecordingUiState::playingPaused) == PlaybackSeekRoute::idle,
+                   "AUDIT-005:ERR-020 paused seek must use the idle target, not an engine seek");
+            expect(choosePlaybackSeekRoute(RecordingUiState::idle) == PlaybackSeekRoute::idle);
+        });
     }
 
     void testCountInEligibility() {

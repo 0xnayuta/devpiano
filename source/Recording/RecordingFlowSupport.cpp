@@ -69,6 +69,23 @@ bool shouldRestoreKeyboardFocus(RecordingFlowCommand command) noexcept {
     return command != RecordingFlowCommand::none;
 }
 
+PlaybackResumeSource choosePlaybackResumeSource(bool hasPendingSeek, bool hasIdleSeek, bool hasPausedCursor) noexcept {
+    if (hasPendingSeek) {
+        return PlaybackResumeSource::pendingSeek;
+    }
+    if (hasIdleSeek) {
+        return PlaybackResumeSource::idleSeek;
+    }
+    if (hasPausedCursor) {
+        return PlaybackResumeSource::pausedCursor;
+    }
+    return PlaybackResumeSource::enginePosition;
+}
+
+PlaybackSeekRoute choosePlaybackSeekRoute(ui::RecordingState state) noexcept {
+    return state == ui::RecordingState::playing ? PlaybackSeekRoute::live : PlaybackSeekRoute::idle;
+}
+
 RecordingFlowState toRecordingFlowState(ui::RecordingState state) noexcept {
     switch (state) {
     case ui::RecordingState::idle:

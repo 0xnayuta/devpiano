@@ -123,14 +123,22 @@ void RecordingSessionController::handlePlayClicked() {
     }
     case RecordingFlowCommand::resumePlayback: {
         std::int64_t resumeFromTakeSamples = 0;
-        if (recordingEngine.getPendingPlaybackSeekSample(resumeFromTakeSamples)) {
-            pausedPlaybackCursor.reset();
+        const auto hasPendingSeek = recordingEngine.getPendingPlaybackSeekSample(resumeFromTakeSamples);
+        const auto resumeSource = choosePlaybackResumeSource(hasPendingSeek, idleSeekPositionSamples.has_value(),
+                                                             pausedPlaybackCursor.has_value());
+        switch (resumeSource) {
+        case PlaybackResumeSource::pendingSeek:
             startInternalPlayback(recordingSession.take, resumeFromTakeSamples);
-        } else if (pausedPlaybackCursor.has_value()) {
+            break;
+        case PlaybackResumeSource::idleSeek:
+            startInternalPlayback(recordingSession.take, *idleSeekPositionSamples);
+            break;
+        case PlaybackResumeSource::pausedCursor:
             startInternalPlayback(recordingSession.take, 0, pausedPlaybackCursor);
-        } else {
-            resumeFromTakeSamples = recordingEngine.getPlaybackPositionInTakeSamples();
-            startInternalPlayback(recordingSession.take, resumeFromTakeSamples);
+            break;
+        case PlaybackResumeSource::enginePosition:
+            startInternalPlayback(recordingSession.take, recordingEngine.getPlaybackPositionInTakeSamples());
+            break;
         }
         pausedPlaybackCursor.reset();
         idleSeekPositionSamples.reset();
@@ -450,11 +458,12 @@ void RecordingSessionController::seekPlaybackToSample(std::int64_t takeSample) {
     }
 
     const auto clampedSample = juce::jlimit<std::int64_t>(0, timeline.lengthSamples, takeSample);
-    if (recordingSession.isPlaying()) {
+    if (choosePlaybackSeekRoute(recordingSession.state) == PlaybackSeekRoute::live) {
         idleSeekPositionSamples.reset();
         recordingEngine.requestPlaybackSeek(clampedSample);
     } else {
         idleSeekPositionSamples = clampedSample;
+        pausedPlaybackCursor.reset();
         audioEngine.requestAllNotesOff();
     }
 }
@@ -488,7 +497,7 @@ RecordingSessionController::getPlaybackTimelineSnapshot() const noexcept {
         return snapshot;
     }
 
-    if (recordingSession.isPlaying()) {
+    if (recordingSession.state == ui::RecordingState::playing) {
         if (!recordingEngine.getPendingPlaybackSeekSample(snapshot.positionSamples)) {
             snapshot.positionSamples = recordingEngine.getPlaybackPositionInTakeSamples();
         }
