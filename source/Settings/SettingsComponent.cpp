@@ -2,6 +2,7 @@
 
 #include "Audio/AudioDeviceDiagnostics.h"
 #include "Audio/PianoAcousticParameterDescriptors.h"
+#include "Core/MusicTheory.h"
 #include "Diagnostics/DevPianoLogger.h"
 #include "Locale/LocaleManager.h"
 #include "Settings/PianoAcousticParameterMapping.h"
@@ -1230,12 +1231,7 @@ void SettingsComponent::refreshAllAudioControls() {
 }
 
 int SettingsComponent::keySignatureToComboId(int ks) {
-    for (int id = 1; id <= 12; ++id) {
-        if (comboKeyMapping[static_cast<size_t>(id)] == ks) {
-            return id;
-        }
-    }
-    return 1; // default C
+    return devpiano::core::keySignaturePitchClass(ks) + 1;
 }
 
 void SettingsComponent::updateContentBounds() {

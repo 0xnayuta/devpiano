@@ -9,6 +9,7 @@
 #include "MainComponent.h"
 
 #include "Audio/PianoAcousticParameterDescriptors.h"
+#include "Core/MusicTheory.h"
 #include "Diagnostics/Log.h"
 #include "UI/ComboSelection.h"
 #include "UI/QwertyComponent.h"
@@ -62,17 +63,10 @@ juce::String ellipsiseForStatus(const juce::String& text, float maxWidth) {
     return result + ellipsis;
 }
 juce::String keySignatureToString(int ks) {
-    // 支持 -5..11 范围的正负升降半音索引
-    static constexpr const char* kKeyNames[] = {
-        "G",       "G# / Ab", "A", "A# / Bb", "B", // -5 .. -1
-        "C",       "C# / Db", "D", "D# / Eb", "E", // 0 .. 4
-        "F",       "F# / Gb", "G", "G# / Ab", "A", // 5 .. 9
-        "A# / Bb", "B" // 10 .. 11
-    };
-    if (ks >= -5 && ks <= 11) {
-        return kKeyNames[ks + 5];
-    }
-    return "C";
+    // 调号以音级展示：-7..+7 的等价八度/半音偏移不会回退成 C。
+    static constexpr const char* kKeyNames[]
+        = { "C", "C# / Db", "D", "D# / Eb", "E", "F", "F# / Gb", "G", "G# / Ab", "A", "A# / Bb", "B" };
+    return kKeyNames[devpiano::core::keySignaturePitchClass(ks)];
 }
 
 } // namespace
