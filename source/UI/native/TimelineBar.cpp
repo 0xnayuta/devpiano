@@ -8,9 +8,19 @@
 
 void TimelineBar::setTimeline(std::int64_t positionSamplesIn, std::int64_t lengthSamplesIn, double sampleRateIn,
                               devpiano::recording::AbLoopRange loopRangeIn) {
-    lengthSamples = std::max<std::int64_t>(lengthSamplesIn, 0);
-    positionSamples = std::clamp(positionSamplesIn, std::int64_t { 0 }, lengthSamples);
-    sampleRate = sampleRateIn > 0.0 ? sampleRateIn : 0.0;
+    const auto newLength = std::max<std::int64_t>(lengthSamplesIn, 0);
+    const auto newPosition = std::clamp(positionSamplesIn, std::int64_t { 0 }, newLength);
+    const auto newSampleRate = sampleRateIn > 0.0 ? sampleRateIn : 0.0;
+    const auto unchanged = newLength == lengthSamples && newPosition == positionSamples && newSampleRate == sampleRate
+        && loopRangeIn.startSamples == loopRange.startSamples && loopRangeIn.endSamples == loopRange.endSamples
+        && loopRangeIn.hasStart == loopRange.hasStart && loopRangeIn.hasEnd == loopRange.hasEnd;
+    if (unchanged) {
+        return;
+    }
+
+    lengthSamples = newLength;
+    positionSamples = newPosition;
+    sampleRate = newSampleRate;
     loopRange = loopRangeIn;
     repaint();
 }
