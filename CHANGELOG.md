@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Default Keyboard Partition** — first launch now uses `mainAndNumpad` partition mode, so the numeric keypad is playable while NumLock is on and the QWERTY board shows the numpad by default. Main-keyboard pitch and channel routing stay unchanged because the region defaults are identity, and previously stored partition modes keep their values.
 
+### Fixed
+
+- **Settings Column Alignment After Language Switch** — reserve the vertical scrollbar width when measuring the settings content. The constructor and `refreshTexts()` previously measured the viewport 8 px apart because the scrollbar appears only after `fitToContent`, shifting the right-aligned controls. A geometry regression now compares the partition combo position before and after `refreshTexts`.
+
 ## [1.6.0] - 2026-12-01
 
 ### Fixed

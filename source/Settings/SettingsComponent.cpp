@@ -1241,8 +1241,10 @@ int SettingsComponent::keySignatureToComboId(int ks) {
 void SettingsComponent::updateContentBounds() {
     if (viewHost.isValid()) {
         const auto previousViewPos = viewport.getViewPosition();
-        const auto availableWidth = viewport.getMaximumVisibleWidth();
-        const auto contentWidth = juce::jmax(640, availableWidth);
+        // 始终预留垂直滚动条宽度：fitToContent 前后滚动条可见性会变化，
+        // getMaximumVisibleWidth() 随之相差一个滚动条厚度，导致首次布局
+        // 与 refreshTexts 重建后的右对齐列位置不同。
+        const auto contentWidth = juce::jmax(640, viewport.getWidth() - viewport.getScrollBarThickness());
         // 由 JIVE 按当前宽度重新测量内容自然高度，新增设置行时无需再同步维护固定高度常量。
         viewHost.fitToContent(contentWidth);
         viewport.setViewPosition(previousViewPos);

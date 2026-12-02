@@ -42,6 +42,8 @@ public:
         devpiano::test::drainMessages(2);
         testSettingsComponentRefreshTextsPreservesScroll();
         devpiano::test::drainMessages(2);
+        testSettingsRightColumnStableAcrossRefreshTexts();
+        devpiano::test::drainMessages(2);
         testSettingsComponentMouseWheelIsolation();
         devpiano::test::drainMessages(2);
         testAcousticPercentSliderRoundTripsThroughModel();
@@ -232,6 +234,52 @@ private:
         comp->refreshTexts();
         devpiano::test::drainMessages(2);
         expectEquals(vp->getViewPositionY(), 180, "viewport scroll position must be preserved after refreshTexts");
+        comp.reset();
+        devpiano::test::drainMessages(2);
+    }
+
+    void testSettingsRightColumnStableAcrossRefreshTexts() {
+        beginTest("SettingsComponent right column stays aligned after refreshTexts");
+
+        juce::AudioDeviceManager dm;
+        SettingsModel model;
+        auto comp = std::make_unique<SettingsComponent>(dm, nullptr, &model);
+        comp->setSize(680, 720);
+        devpiano::test::drainMessages(2);
+
+        juce::Viewport* vp = nullptr;
+        for (int i = 0; i < comp->getNumChildComponents(); ++i) {
+            if (auto* candidate = dynamic_cast<juce::Viewport*>(comp->getChildComponent(i))) {
+                vp = candidate;
+                break;
+            }
+        }
+        expect(vp != nullptr, "SettingsComponent must contain a Viewport");
+        if (vp == nullptr) {
+            return;
+        }
+
+        const auto partitionComboX = [&]() -> int {
+            auto* contentRoot = vp->getViewedComponent();
+            if (contentRoot == nullptr) {
+                return -1;
+            }
+            if (auto* combo = findComponentInTree(*contentRoot, "partition-mode-combo")) {
+                return combo->getX();
+            }
+            return -1;
+        };
+
+        const auto initialX = partitionComboX();
+        expect(initialX > 0, "partition combo must be laid out");
+
+        comp->refreshTexts();
+        devpiano::test::drainMessages(2);
+
+        const auto refreshedX = partitionComboX();
+        expect(refreshedX > 0, "partition combo must be laid out after refreshTexts");
+        expectEquals(refreshedX, initialX, "right column must not shift when the layout is rebuilt");
+
         comp.reset();
         devpiano::test::drainMessages(2);
     }
