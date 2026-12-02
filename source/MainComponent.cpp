@@ -672,7 +672,7 @@ void MainComponent::persistMainContentSize(int width, int height) {
 
     appSettings.mainWindowWidth = clampedWidth;
     appSettings.mainWindowHeight = clampedHeight;
-    saveSettingsSoon();
+    settingsStore.scheduleWindowSizeSave(clampedWidth, clampedHeight);
 }
 
 void MainComponent::prepareToPlay(int samplesPerBlockExpected, double sampleRate) {

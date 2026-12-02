@@ -7,6 +7,9 @@
 
 namespace devpiano::midi {
 
+inline constexpr int kMinChannelTranspose = -48;
+inline constexpr int kMaxChannelTranspose = 48;
+
 // ============================================================================
 // Per-channel configuration within the 16-channel MIDI matrix.
 //

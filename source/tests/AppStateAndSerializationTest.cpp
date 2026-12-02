@@ -96,14 +96,14 @@ private:
         juce::ValueTree outOfRangeTree("channelMatrix");
         juce::ValueTree chRange("ch");
         chRange.setProperty("outputChannel", 100, nullptr); // > 15
-        chRange.setProperty("transpose", 99, nullptr); // > 36
+        chRange.setProperty("transpose", 99, nullptr); // > 48
         chRange.setProperty("octaveShift", -10, nullptr); // < -4
         chRange.setProperty("velocity", 300, nullptr); // > 127
         outOfRangeTree.appendChild(chRange, nullptr);
 
         const auto fromClamped = devpiano::settings::valueTreeToChannelMatrix(outOfRangeTree);
         expectEquals(static_cast<int>(fromClamped.channels[0].outputChannel), 15);
-        expectEquals(static_cast<int>(fromClamped.channels[0].transpose), 36);
+        expectEquals(static_cast<int>(fromClamped.channels[0].transpose), 48);
         expectEquals(static_cast<int>(fromClamped.channels[0].octaveShift), -1);
         expectEquals(static_cast<int>(fromClamped.channels[0].velocity), 127);
     }

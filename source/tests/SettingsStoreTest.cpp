@@ -6,6 +6,8 @@
 #include "Settings/SettingsStore.h"
 #include "TestHelpers.h"
 
+#include <limits>
+
 // =============================================================================
 // Tests for SettingsStore persistence (AUDIT TEST-004):
 //   - save → load round-trip through a temporary PropertiesFile
@@ -39,6 +41,7 @@ SettingsModel makePopulatedModel() {
     m.midiTranspose = true;
     m.channelMatrix.active = true;
     m.channelMatrix.channels[0].outputChannel = 3;
+    m.channelMatrix.channels[0].transpose = 40;
     m.channelMatrix.channels[2].velocity = 90;
     m.keyboardDisplay.customKeyLabels[5] = "hi";
     m.keyboardDisplay.customKeyLabels[100] = "C";
@@ -119,6 +122,7 @@ public:
             expect(loaded.midiTranspose, "midiTranspose must round-trip");
             expect(loaded.channelMatrix.active);
             expectEquals(static_cast<int>(loaded.channelMatrix.channels[0].outputChannel), 3);
+            expectEquals(static_cast<int>(loaded.channelMatrix.channels[0].transpose), 40);
             expectEquals(static_cast<int>(loaded.channelMatrix.channels[2].velocity), 90);
             expectEquals(loaded.keyboardDisplay.customKeyLabels[5], juce::String("hi"));
             expectEquals(loaded.keyboardDisplay.customKeyLabels[100], juce::String("C"));
@@ -191,6 +195,28 @@ public:
                 store.load(loaded);
             }
             expectEquals(loaded.pianoVoiceCount, devpiano::audio::kDefaultPianoVoiceCount);
+        });
+
+        testCase("invalid stored sample rate and buffer size keep model defaults", [&] {
+            devpiano::test::ScopedTempDir tempDir("store-audio-bounds");
+            const auto settingsFile = tempDir.getChildFile("DevPianoTests.settings");
+
+            {
+                juce::PropertiesFile::Options opts;
+                opts.storageFormat = juce::PropertiesFile::storeAsXML;
+                juce::PropertiesFile f(settingsFile, opts);
+                f.setValue("sampleRate", std::numeric_limits<double>::quiet_NaN());
+                f.setValue("bufferSize", -1);
+                f.saveIfNeeded();
+            }
+
+            SettingsModel loaded;
+            {
+                SettingsStore store(settingsFile);
+                store.load(loaded);
+            }
+            expectEquals(loaded.sampleRate, 48000.0);
+            expectEquals(loaded.bufferSize, 128);
         });
 
         testCase("load keeps model defaults for fields never written", [&] {
@@ -336,6 +362,31 @@ public:
             SettingsDebounceTimer timer(store);
             timer.timerCallback();
             expect(!settingsFile.existsAsFile(), "no payload must mean no save");
+        });
+        testCase("window-size debounce preserves unrelated settings", [&] {
+            devpiano::test::ScopedTempDir tempDir("store-window-size");
+            const auto settingsFile = tempDir.getChildFile("DevPianoTests.settings");
+
+            SettingsStore store(settingsFile);
+            const auto original = makePopulatedModel();
+            expect(store.save(original));
+
+            SettingsWindowSizeDebounceTimer timer(store);
+            timer.setSize(1111, 777);
+            expect(settingsFile.existsAsFile(), "the original save must already be on disk");
+            timer.timerCallback();
+
+            SettingsModel loaded;
+            {
+                SettingsStore reader(settingsFile);
+                reader.load(loaded);
+            }
+            expectEquals(loaded.mainWindowWidth, 1111);
+            expectEquals(loaded.mainWindowHeight, 777);
+            expectWithinAbsoluteError(loaded.masterGain, original.masterGain, 0.0001f,
+                                      "size-only persistence must not rewrite the performance snapshot");
+            expect(loaded.knownPluginListState != nullptr,
+                   "size-only persistence must not erase unrelated XML settings");
         });
         testCase("debounce timer retains payload by value when source is destroyed", [&] {
             devpiano::test::ScopedTempDir tempDir("store-debounce-4");

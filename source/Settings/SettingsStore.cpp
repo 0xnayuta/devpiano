@@ -5,6 +5,8 @@
 
 #include "Diagnostics/Log.h"
 
+#include <cmath>
+
 namespace {
 const char* kSectionApp = "DevPiano";
 const char* kKeyAudioXml = "audioDeviceXml";
@@ -54,6 +56,11 @@ const char* kKeyLayersPluginEnabled = "layersPluginEnabled";
 const char* kKeyLayersPianoGain = "layersPianoGain";
 const char* kKeyLayersPluginGain = "layersPluginGain";
 const char* kKeyPartitionMode = "keyboardPartitionMode";
+
+constexpr double kMinStoredSampleRate = 8000.0;
+constexpr double kMaxStoredSampleRate = 384000.0;
+constexpr int kMinStoredBufferSize = 16;
+constexpr int kMaxStoredBufferSize = 8192;
 
 [[nodiscard]] SettingsModel::PerformanceSettingsView makeDefaultPerformanceSettings() noexcept {
     return {};
@@ -224,6 +231,41 @@ void SettingsDebounceTimer::timerCallback() {
 
     store.save(payload);
 }
+
+SettingsWindowSizeDebounceTimer::SettingsWindowSizeDebounceTimer(SettingsStore& s)
+    : store(s) {
+}
+
+void SettingsWindowSizeDebounceTimer::setSize(int width, int height) {
+    pendingSize = std::pair { width, height };
+}
+
+void SettingsWindowSizeDebounceTimer::start(int ms) {
+    startTimer(ms);
+}
+
+void SettingsWindowSizeDebounceTimer::cancel() {
+    stopTimer();
+    pendingSize.reset();
+}
+
+void SettingsWindowSizeDebounceTimer::timerCallback() {
+    stopTimer();
+    if (!pendingSize.has_value()) {
+        return;
+    }
+
+    const auto [width, height] = *pendingSize;
+    pendingSize.reset();
+    store.writeWindowSizeNow(width, height);
+}
+
+void SettingsStore::writeWindowSizeNow(int width, int height) {
+    auto& f = file();
+    f.setValue(kKeyMainWindowWidth, width);
+    f.setValue(kKeyMainWindowHeight, height);
+    f.saveIfNeeded();
+}
 void SettingsStore::ensureProps() {
     if (customPropsFile != nullptr || appProps != nullptr) {
         return;
@@ -275,8 +317,15 @@ void SettingsStore::readNow(SettingsModel& m) {
         }
     }
 
-    m.sampleRate = f.getDoubleValue(kKeySampleRate, m.sampleRate);
-    m.bufferSize = f.getIntValue(kKeyBufferSize, m.bufferSize);
+    const auto storedSampleRate = f.getDoubleValue(kKeySampleRate, m.sampleRate);
+    if (std::isfinite(storedSampleRate) && storedSampleRate >= kMinStoredSampleRate
+        && storedSampleRate <= kMaxStoredSampleRate) {
+        m.sampleRate = storedSampleRate;
+    }
+    const auto storedBufferSize = f.getIntValue(kKeyBufferSize, m.bufferSize);
+    if (storedBufferSize >= kMinStoredBufferSize && storedBufferSize <= kMaxStoredBufferSize) {
+        m.bufferSize = storedBufferSize;
+    }
     m.pianoVoiceCount = devpiano::audio::clampPianoVoiceCount(f.getIntValue(kKeyPianoVoiceCount, m.pianoVoiceCount));
 
     readPerformanceSettings(f, m);
@@ -559,4 +608,13 @@ void SettingsStore::scheduleSave(const SettingsModel& model, int msDelay) {
 
     saverTimer->setPayload(model);
     saverTimer->start(msDelay);
+}
+
+void SettingsStore::scheduleWindowSizeSave(int width, int height, int msDelay) {
+    if (!windowSizeTimer) {
+        windowSizeTimer = std::make_unique<SettingsWindowSizeDebounceTimer>(*this);
+    }
+
+    windowSizeTimer->setSize(width, height);
+    windowSizeTimer->start(msDelay);
 }

@@ -200,7 +200,9 @@ using PianoAcousticId = devpiano::audio::PianoAcousticId;
         if (obj != nullptr) {
             c.outputChannel
                 = static_cast<std::uint8_t>(readClampedInt(obj->getProperty("outputChannel"), 0, 15, channelIndex));
-            c.transpose = static_cast<std::int8_t>(readClampedInt(obj->getProperty("transpose"), -48, 48, 0));
+            c.transpose = static_cast<std::int8_t>(readClampedInt(obj->getProperty("transpose"),
+                                                                  devpiano::midi::kMinChannelTranspose,
+                                                                  devpiano::midi::kMaxChannelTranspose, 0));
             c.octaveShift = static_cast<std::int8_t>(readClampedInt(obj->getProperty("octaveShift"), -1, 1, 0));
             c.velocity = static_cast<std::uint8_t>(readClampedInt(obj->getProperty("velocity"), 0, 127, 64));
             c.program = static_cast<std::uint8_t>(readClampedInt(obj->getProperty("program"), 0, 127, 0));
