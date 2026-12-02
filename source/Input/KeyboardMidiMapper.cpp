@@ -674,7 +674,8 @@ devpiano::core::QwertyViewModel KeyboardMidiMapper::createQwertySnapshot(int key
             if (!pianoKey.hasBinding) {
                 pianoKey = projection;
             } else {
-                pianoKey.keyLabel += "/" + binding.displayText;
+                pianoKey.keyLabel += "\n";
+                pianoKey.keyLabel += binding.displayText;
             }
         }
         for (auto& row : vm.rows) {

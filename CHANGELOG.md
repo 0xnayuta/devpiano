@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Settings Column Alignment After Language Switch** — reserve the vertical scrollbar width when measuring the settings content. The constructor and `refreshTexts()` previously measured the viewport 8 px apart because the scrollbar appears only after `fitToContent`, shifting the right-aligned controls. A geometry regression now compares the partition combo position before and after `refreshTexts`.
 
+- **Virtual Keyboard Binding Labels** — split multiple bindings onto separate lines and abbreviate numpad labels to `N1`-style tokens, so `A/Num 1` and `Num 1` no longer clip at the default 21.5 px key width. The QWERTY map still shows the full labels.
+
 ## [1.6.0] - 2026-12-01
 
 ### Fixed

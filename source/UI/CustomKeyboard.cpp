@@ -117,6 +117,30 @@ devpiano::ui::KeyGeometry* findKeyGeometry(std::vector<devpiano::ui::KeyGeometry
     return nullptr;
 }
 
+// 数字小键盘绑定 "Num 1" 在 21.5 px 键宽下无法完整显示；
+// 虚拟键盘改用 "N1" 紧凑记号，完整文本仍由 QWERTY 看板展示。
+juce::String compactPianoKeyLabel(const juce::String& label) {
+    return label.startsWith("Num ") ? juce::String("N") + label.substring(4) : label;
+}
+
+void drawStackedPianoKeyLabel(juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area,
+                              float lineHeight) {
+    auto lines = juce::StringArray::fromLines(text);
+    lines.removeEmptyStrings();
+    if (lines.isEmpty()) {
+        return;
+    }
+
+    const auto lineCount = juce::jmin(2, lines.size());
+    const auto blockHeight = lineHeight * static_cast<float>(lineCount);
+    auto y = area.getY() + (area.getHeight() - blockHeight) * 0.5f;
+    for (int i = 0; i < lineCount; ++i) {
+        g.drawText(compactPianoKeyLabel(lines[i]), juce::Rectangle<float>(area.getX(), y, area.getWidth(), lineHeight),
+                   juce::Justification::centred, false);
+        y += lineHeight;
+    }
+}
+
 void drawWhiteKeyLabel(juce::Graphics& g, const devpiano::ui::KeyGeometry& k, float fade,
                        const juce::String& customLabel, const devpiano::ui::KeyboardSettings& settings) {
     const auto fontH = static_cast<float>(juce::jlimit(9, 13, static_cast<int>(settings.keyWidth * 0.42f)));
@@ -130,8 +154,8 @@ void drawWhiteKeyLabel(juce::Graphics& g, const devpiano::ui::KeyGeometry& k, fl
         const auto area = k.bounds.withTrimmedTop(k.bounds.getHeight() * 0.65f).reduced(1, 3);
         g.drawText(customLabel, area, juce::Justification::centred, false);
     } else if (k.keyLabel.isNotEmpty()) {
-        const auto area = k.bounds.withTrimmedTop(k.bounds.getHeight() * 0.65f).reduced(1, 3);
-        g.drawText(k.keyLabel, area, juce::Justification::centred, false);
+        const auto area = k.bounds.withTrimmedTop(k.bounds.getHeight() * 0.65f).reduced(1, 2);
+        drawStackedPianoKeyLabel(g, k.keyLabel, area, fontH * 1.15f);
     } else if (k.midiNote >= 0) {
         const auto name = devpiano::ui::getNoteDisplayName(k.midiNote, settings.noteDisplay, settings.keySignature);
         const auto plusPos = name.indexOfChar('+');
@@ -163,9 +187,12 @@ void drawBlackKeyLabel(juce::Graphics& g, const devpiano::ui::KeyGeometry& k, co
     const auto bkFontH = static_cast<float>(juce::jmin(10, static_cast<int>(settings.keyWidth * 0.38f)));
     g.setFont(devpiano::jive::DesignTokens::getUnifiedUiFont(bkFontH));
     g.setColour(juce::Colour(0xFFD4D8E0));
-    const auto label = customLabel.isNotEmpty() ? customLabel : k.keyLabel;
-    const auto area = k.bounds.withTrimmedBottom(k.bounds.getHeight() * 0.4f).reduced(1, 2);
-    g.drawText(label, area, juce::Justification::centred, false);
+    const auto area = k.bounds.withTrimmedBottom(k.bounds.getHeight() * 0.4f).reduced(0, 2);
+    if (customLabel.isNotEmpty()) {
+        g.drawText(customLabel, area, juce::Justification::centred, false);
+    } else {
+        drawStackedPianoKeyLabel(g, k.keyLabel, area, bkFontH * 1.15f);
+    }
 }
 
 bool isNoteHeldOnAnyChannel(const juce::MidiKeyboardState& keyboardState, int midiNote) {
