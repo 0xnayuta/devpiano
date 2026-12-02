@@ -8,6 +8,8 @@
 
 #include "MainComponent.h"
 
+#include "UI/PluginPanelLayout.h"
+
 #include "Audio/PianoAcousticParameterDescriptors.h"
 #include "Core/MusicTheory.h"
 #include "Diagnostics/Log.h"
@@ -115,11 +117,7 @@ void MainComponent::setInstrumentFilterVisible(bool visible) {
     if (!viewHost.isValid()) {
         return;
     }
-    viewHost.setProperty("plugin-filter-combo", "visibility", visible);
-    viewHost.setProperty("plugin-filter-combo", "width", visible ? 100 : 0);
-    viewHost.setProperty("plugin-filter-combo", "margin", visible ? "0 6 0 0" : "0");
-    viewHost.setProperty("plugin-selector", "width", visible ? 180 : 286);
-    viewHost.relayoutContainer("plugin-action-row");
+    devpiano::ui::applyInstrumentFilterVisibility(viewHost, visible);
 }
 
 void MainComponent::showPluginBrowseDialog() {
@@ -569,9 +567,10 @@ CustomKeyboard& MainComponent::getCustomKeyboard() {
     return *fallbackKeyboard;
 }
 
-devpiano::layout::PresetFlowSupport& MainComponent::getPresetFlowSupport() {
+devpiano::layout::PerformancePreset MainComponent::captureRecordingPresetSnapshot() {
     jassert(presetFlowSupport != nullptr);
-    return *presetFlowSupport;
+    return presetFlowSupport->captureCurrentState(keyboardMidiMapper.getLayout().name,
+                                                  presetFlowSupport->getCurrentPresetId());
 }
 
 void MainComponent::closePluginEditorWindowForAsyncClose() {

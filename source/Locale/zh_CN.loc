@@ -226,6 +226,7 @@ countries: cn
 "VST3 scan complete: no plugins found." = "VST3 扫描完成：未找到任何插件。"
 "VST3 format unavailable." = "VST3 格式不可用。"
 "Current VST3 format cannot scan for plugins." = "当前 VST3 格式不支持扫描插件。"
+"No usable VST3 scan directories. Check the path field." = "没有可用的 VST3 扫描目录。请检查路径字段。"
 "Cached plugin list was empty." = "缓存的插件列表为空。"
 "No plugin load attempted yet." = "尚未尝试加载插件。"
 

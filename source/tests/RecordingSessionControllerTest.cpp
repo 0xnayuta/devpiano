@@ -1,6 +1,8 @@
 #include <JuceHeader.h>
 
+#include "Audio/AudioEngine.h"
 #include "Export/ExportFlowSupport.h"
+#include "Layout/PerformancePreset.h"
 #include "Recording/MidiFileExporter.h"
 #include "Recording/MidiFileImporter.h"
 #include "Recording/PerformanceFile.h"
@@ -26,6 +28,68 @@ using RecordingUiState = devpiano::ui::RecordingState;
 // =============================================================================
 
 namespace {
+
+class FakeRecordingHost final : public RecordingSessionHost {
+public:
+    void updateMetronomeUi() override {
+        ++metronomeUiUpdates;
+    }
+
+    void showStatusMessage(const juce::String& text, int timeoutMs) override {
+        juce::ignoreUnused(timeoutMs);
+        statusMessages.add(text);
+    }
+
+    void restoreKeyboardFocus() override {
+        ++focusRestores;
+    }
+
+    void saveSettingsSoon() override {
+        ++settingsSaves;
+    }
+
+    void runPluginActionWithAudioDeviceRebuild(
+        const std::function<void(const devpiano::audio::RuntimeAudioConfig&)>& action) override {
+        action(audioConfig);
+    }
+
+    void runPluginActionWithAudioDeviceRebuild(const std::function<void()>& action) override {
+        action();
+    }
+
+    void setControlsPlaybackSpeed(double speed) override {
+        lastPlaybackSpeed = speed;
+    }
+
+    void setRecordingControlsState(devpiano::ui::RecordingControlsState state) override {
+        lastControlsState = state;
+    }
+
+    [[nodiscard]] double getCurrentRuntimeSampleRate() const override {
+        return audioConfig.sampleRate;
+    }
+
+    [[nodiscard]] int getCurrentRuntimeBlockSize() const override {
+        return audioConfig.blockSize;
+    }
+
+    [[nodiscard]] devpiano::layout::PerformancePreset captureRecordingPresetSnapshot() override {
+        return devpiano::layout::makeDefaultPreset();
+    }
+
+    [[nodiscard]] juce::Component& getUiComponent() override {
+        return component;
+    }
+
+    juce::Component component;
+    devpiano::audio::RuntimeAudioConfig audioConfig { 48000.0, 512 };
+    juce::StringArray statusMessages;
+    devpiano::ui::RecordingControlsState lastControlsState;
+    double lastPlaybackSpeed = 1.0;
+    int metronomeUiUpdates = 0;
+    int focusRestores = 0;
+    int settingsSaves = 0;
+};
 
 // 构造一个包含单个 note-on 事件的 take（hasTake() == true）。
 devpiano::recording::RecordingTake makeTakeWithEvent() {
@@ -113,6 +177,57 @@ public:
 };
 
 static RecordingSessionSemanticsTest recordingSessionSemanticsTest;
+
+// -----------------------------------------------------------------------------
+
+class RecordingSessionControllerConsumerTest final : public juce::UnitTest {
+public:
+    RecordingSessionControllerConsumerTest()
+        : juce::UnitTest("RecordingSessionController: production commands", "DevPiano/Recording") {
+    }
+
+    void runTest() override {
+        testCase("count-in cancel leaves the prior session idle and notifies the host", [&] {
+            FakeRecordingHost host;
+            RecordingEngine recordingEngine;
+            AudioEngine audioEngine;
+            SettingsModel settings;
+            settings.metronomeCountIn = devpiano::core::CountInBars::oneBar;
+
+            RecordingSessionController controller(host, recordingEngine, audioEngine, settings);
+            controller.handleRecordClicked();
+            expect(controller.isCountingIn(), "first record click must arm count-in");
+            expect(!controller.getSession().hasTake(), "count-in must not detach or create a take");
+
+            controller.handleRecordClicked();
+            expect(!controller.isCountingIn(), "second click must cancel count-in");
+            expect(host.statusMessages.size() >= 2, "count-in and cancellation must be reported");
+        });
+
+        testCase("opening a performance file binds the take and playback state", [&] {
+            devpiano::test::ScopedTempDir tempDir("controller-open");
+            const auto file = tempDir.getChildFile("controller-open.devpiano");
+            PerformanceFileMetadata metadata;
+            metadata.title = "Controller Song";
+            expect(savePerformanceFile(makeTakeWithNote(64, 44100), file, metadata));
+
+            FakeRecordingHost host;
+            RecordingEngine recordingEngine;
+            AudioEngine audioEngine;
+            SettingsModel settings;
+            RecordingSessionController controller(host, recordingEngine, audioEngine, settings);
+
+            controller.handleOpenPerformanceFile(file);
+            expect(controller.getSession().hasTake(), "opening must bind the loaded take");
+            expect(controller.getSession().currentPerformanceFile == file, "opening must bind the file");
+            expectEquals(controller.getSession().currentMetadata.title, juce::String("Controller Song"));
+            expect(controller.getSession().state == RecordingUiState::playing, "opening must start playback");
+            expect(host.focusRestores > 0, "opening must restore keyboard focus through the host");
+        });
+    }
+};
+
+static RecordingSessionControllerConsumerTest recordingSessionControllerConsumerTest;
 
 // -----------------------------------------------------------------------------
 

@@ -555,6 +555,8 @@ if (BUILD_TESTS)
         source/Recording/AbLoopEngine.h
         source/Recording/RecordingFlowSupport.cpp
         source/Recording/RecordingFlowSupport.h
+        source/Recording/RecordingSessionController.cpp
+        source/Recording/RecordingSessionController.h
 
         source/Export/ExportFlowSupport.cpp
         source/Export/ExportFlowSupport.h
@@ -649,6 +651,8 @@ if (BUILD_TESTS)
 
         # 测试代码
         source/tests/TestRunner.cpp
+        source/tests/TestRunnerOptions.h
+        source/tests/TestRunnerOptionsTest.cpp
         source/tests/AcousticProbe.cpp
         source/tests/AcousticProbe.h
         source/tests/TestHelpers.h
@@ -658,11 +662,16 @@ if (BUILD_TESTS)
         source/tests/RecordingEngineTest.cpp
         source/tests/KeyboardMidiMapperTest.cpp
         source/tests/AudioEngineTest.cpp
+        source/tests/AudioEngineTestSupport.h
+        source/tests/AudioEngineFinalIdentityTest.cpp
+        source/tests/AudioEngineDiagnosticsAndPolyphonyTest.cpp
         source/tests/PerformanceFileTest.cpp
         source/tests/RenderPipelineTest.cpp
         source/tests/ExportTailEndTest.cpp
         source/tests/ExportTailDurationTest.cpp
         source/tests/StyleCatalogTest.cpp
+        source/tests/StyleTestSupport.h
+        source/tests/JiveBehaviorTest.cpp
         source/tests/PathEditorReproTest.cpp
         source/tests/RecordingSessionControllerTest.cpp
         source/tests/MidiChannelMapperTest.cpp
@@ -673,6 +682,8 @@ if (BUILD_TESTS)
         source/tests/PluginHostXmlTest.cpp
         source/tests/KeyboardHitMappingTest.cpp
         source/tests/PianoSynthVoiceTest.cpp
+        source/tests/PianoSynthVoiceTestSupport.h
+        source/tests/PianoSynthVoiceAcousticsTest.cpp
         source/tests/PianoTuningAndDuplexTest.cpp
         source/tests/SineSynthVoiceTest.cpp
         source/tests/AppStateAndSerializationTest.cpp

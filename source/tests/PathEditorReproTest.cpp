@@ -24,7 +24,8 @@ public:
         const juce::File styleSheetFile
             = devpiano::test::findRepoRoot().getChildFile("source/UI/jive/style_sheets.json");
         if (!styleSheetFile.existsAsFile()) {
-            return; // not a repo checkout; skip
+            expect(false, "shipped style_sheets.json is required for this test");
+            return;
         }
         const auto styleJson = juce::JSON::parse(styleSheetFile.loadFileAsString());
         expect(!styleJson.isVoid(), "style_sheets.json must parse as JSON");

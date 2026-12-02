@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <numbers>
 class PianoSynthVoiceTest;
+class PianoSynthVoiceAcousticsTest;
 class PianoTuningAndDuplexTest;
 class PedalAcousticsTest;
 using PianoBusInput = devpiano::audio::PianoBusInput;
@@ -677,6 +678,7 @@ private:
     // Explicit test-only observation of private DSP/helper state. Production
     // callers use semantic setters/render and never write these fields.
     friend class ::PianoSynthVoiceTest;
+    friend class ::PianoSynthVoiceAcousticsTest;
     friend class ::PianoTuningAndDuplexTest;
     friend class ::PedalAcousticsTest;
     devpiano::audio::PianoMainString mainString;

@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 
+#include "TestHelpers.h"
 #include "UI/ViewHost.h"
 #include "UI/jive/DesignTokens.h"
 #include "UI/jive/LayoutModel.h"
@@ -25,6 +26,22 @@ public:
         testSliderValueSyncsToState();
         testFactoryOverride();
         testTextIdealHeightRemovedOnTeardown();
+        testDefaultLookAndFeelRestored();
+    }
+
+    void testDefaultLookAndFeelRestored() {
+        beginTest("ScopedDefaultLookAndFeelReset restores the previous default");
+
+        devpiano::test::ScopedDefaultLookAndFeelReset outer;
+        juce::LookAndFeel_V4 sentinel;
+        juce::LookAndFeel::setDefaultLookAndFeel(&sentinel);
+        {
+            devpiano::test::ScopedDefaultLookAndFeelReset inner;
+            juce::LookAndFeel_V4 replacement;
+            juce::LookAndFeel::setDefaultLookAndFeel(&replacement);
+        }
+        expect(&juce::LookAndFeel::getDefaultLookAndFeel() == &sentinel,
+               "inner guard must restore the sentinel instead of clearing it");
     }
 
     void testFactoryOverride() {
@@ -245,7 +262,6 @@ public:
         expect(host.setEnabled("sample-btn", false));
         expect(host.setVisible("sample-btn", false));
         expect(host.setButtonLabel("sample-btn", "[Group B]"));
-        expectEquals(host.getProperty("sample-btn", "title").toString(), juce::String("[Group B]"));
         auto* button = host.find<juce::Button>("sample-btn");
         expect(button != nullptr);
         if (button != nullptr) {

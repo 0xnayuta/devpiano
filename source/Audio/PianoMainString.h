@@ -11,6 +11,7 @@
 #include <juce_core/juce_core.h>
 
 class PianoSynthVoiceTest;
+class PianoSynthVoiceAcousticsTest;
 
 // Main-string/partial core extracted from PianoSynthVoice for R9.
 // This file owns only partial admission/installation, oscillator recursion and
@@ -599,6 +600,7 @@ private:
     // Test-only access for generated-component invariants. No production
     // accessor or writable span is exposed through PianoSynthVoice.
     friend class ::PianoSynthVoiceTest;
+    friend class ::PianoSynthVoiceAcousticsTest;
 };
 
 } // namespace devpiano::audio

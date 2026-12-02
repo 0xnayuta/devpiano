@@ -270,6 +270,10 @@ void PluginHost::markPluginScanSkipped(juce::String reason) {
     lastScanSummary = reason.trim().isNotEmpty() ? std::move(reason) : juce::String("VST3 scan skipped.");
 }
 
+void PluginHost::setPluginInstanceFactoryForTesting(PluginInstanceFactory factory) {
+    pluginInstanceFactory = std::move(factory);
+}
+
 bool PluginHost::loadPluginByIdentifier(const juce::String& identifier, double initialSampleRate,
                                         int initialBufferSize) {
     assertMessageThread();
@@ -299,8 +303,12 @@ bool PluginHost::loadPluginByDescription(const juce::PluginDescription& descript
     unloadPlugin();
 
     juce::String errorMessage;
-    pluginInstance
-        = formatManager.createPluginInstance(description, initialSampleRate, initialBufferSize, errorMessage);
+    if (pluginInstanceFactory) {
+        pluginInstance = pluginInstanceFactory(description, initialSampleRate, initialBufferSize, errorMessage);
+    } else {
+        pluginInstance
+            = formatManager.createPluginInstance(description, initialSampleRate, initialBufferSize, errorMessage);
+    }
 
     if (pluginInstance == nullptr) {
         lastLoadError = errorMessage.isNotEmpty() ? errorMessage : "Unknown plugin load failure.";

@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "AcousticProbe.h"
+#include "TestRunnerOptions.h"
 
 #include <iostream>
 #include <optional>
@@ -59,56 +60,7 @@ public:
     }
 };
 
-struct CommandLineOptions {
-    CommandLineOptions() = default;
-    CommandLineOptions(const CommandLineOptions&) = default;
-    CommandLineOptions& operator=(const CommandLineOptions&) = default;
-
-    bool verbose = false;
-    bool includeFiles = false;
-    bool includeJuce = false;
-    bool showHelp = false;
-    juce::String categoryFilter;
-    juce::String nameFilter;
-    juce::Array<juce::String> skipCategories = { "Files" };
-
-    static std::optional<CommandLineOptions> parse(int argc, char** argv, juce::String& errorMessage) {
-        CommandLineOptions options;
-
-        for (int i = 1; i < argc; ++i) {
-            const juce::String arg(argv[i]);
-            if (arg == "--verbose" || arg == "-v") {
-                options.verbose = true;
-            } else if (arg == "--include-files") {
-                options.includeFiles = true;
-                options.includeJuce = true;
-            } else if (arg == "--include-juce") {
-                options.includeJuce = true;
-            } else if (arg == "--skip-category" && i + 1 < argc) {
-                options.skipCategories.add(juce::String(argv[++i]));
-            } else if (arg == "--category" && i + 1 < argc) {
-                options.categoryFilter = juce::String(argv[++i]);
-            } else if (arg == "--name" && i + 1 < argc) {
-                options.nameFilter = juce::String(argv[++i]);
-            } else if (arg == "--help" || arg == "-h") {
-                options.showHelp = true;
-                return options;
-            }
-        }
-
-        // TEST-020: Mutually exclusive filter flags must report error explicitly.
-        if (options.categoryFilter.isNotEmpty() && options.nameFilter.isNotEmpty()) {
-            errorMessage = "Error: --category and --name are mutually exclusive; pass only one.";
-            return std::nullopt;
-        }
-
-        if (options.includeFiles) {
-            options.skipCategories.removeAllInstancesOf("Files");
-        }
-
-        return options;
-    }
-};
+using devpiano::test::CommandLineOptions;
 
 void printUsage() {
     std::cout << "Usage: devpiano_tests [options]\n"

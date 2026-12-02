@@ -140,13 +140,18 @@ private:
 // ============================================================================
 class ScopedDefaultLookAndFeelReset final {
 public:
-    ScopedDefaultLookAndFeelReset() = default;
+    ScopedDefaultLookAndFeelReset()
+        : previousDefault(&juce::LookAndFeel::getDefaultLookAndFeel()) {
+    }
     ~ScopedDefaultLookAndFeelReset() {
-        juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+        juce::LookAndFeel::setDefaultLookAndFeel(previousDefault);
     }
 
     ScopedDefaultLookAndFeelReset(const ScopedDefaultLookAndFeelReset&) = delete;
     ScopedDefaultLookAndFeelReset& operator=(const ScopedDefaultLookAndFeelReset&) = delete;
+
+private:
+    juce::LookAndFeel* previousDefault = nullptr;
 };
 
 // ============================================================================

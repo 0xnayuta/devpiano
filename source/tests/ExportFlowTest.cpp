@@ -1,5 +1,8 @@
 #include <JuceHeader.h>
 
+#include <atomic>
+#include <thread>
+
 #include "Audio/AudioEngine.h"
 #include "Audio/HammerVoicing.h"
 
@@ -979,6 +982,36 @@ public:
 
             expect(!result, "runSync must return false for invalid destination");
             expect(!failTask.wasSuccessful(), "wasSuccessful must be false");
+        });
+
+        testCase("requestCancellation stops a running background export", [&] {
+            devpiano::test::ScopedTempDir tempDir("task-cancel");
+            const auto target = tempDir.getChildFile("cancelled.wav");
+
+            RecordingTake take;
+            take.sampleRate = 44100.0;
+            take.lengthSamples = 44100LL * 600; // long enough that cancellation wins the race
+            take.events.push_back({ 0, PerformanceEventType::midi, 0, RecordingEventSource::computerKeyboard,
+                                    juce::MidiMessage::noteOn(1, 60, 0.8f) });
+            take.events.push_back({ take.lengthSamples, PerformanceEventType::midi, 0,
+                                    RecordingEventSource::computerKeyboard, juce::MidiMessage::noteOff(1, 60) });
+
+            WavExportOptions options;
+            options.sampleRate = 44100.0;
+            options.blockSize = 512;
+            WavExportTask task(take, target, options, nullptr, nullptr);
+
+            std::atomic<bool> result { true };
+            std::thread worker([&task, &result] { result.store(task.runSync()); });
+            for (int i = 0; i < 2000 && !task.isRunning(); ++i) {
+                juce::Thread::sleep(1);
+            }
+            expect(task.isRunning(), "background export must enter the running state");
+            task.requestCancellation();
+            worker.join();
+
+            expect(!result.load(), "cancelled export must report failure");
+            expect(!task.wasSuccessful(), "cancelled export must not mark success");
         });
 
         testCase("rejected background export does not delete an existing output", [&] {

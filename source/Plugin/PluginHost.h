@@ -24,6 +24,9 @@
 
 class PluginHost {
 public:
+    using PluginInstanceFactory = std::function<std::unique_ptr<juce::AudioPluginInstance>(
+        const juce::PluginDescription&, double, int, juce::String&)>;
+
     PluginHost();
     ~PluginHost();
 
@@ -76,6 +79,9 @@ public:
                                 int initialBufferSize = 128);
     bool loadPluginByDescription(const juce::PluginDescription& description, double initialSampleRate = 48000.0,
                                  int initialBufferSize = 128);
+    // Test hook: lets lifecycle tests provide a deterministic plugin instance
+    // without a real VST3 binary. Production leaves this empty.
+    void setPluginInstanceFactoryForTesting(PluginInstanceFactory factory);
     bool prepareToPlay(double sampleRate, int blockSize);
     void releaseResources();
     void unloadPlugin();
@@ -96,6 +102,7 @@ private:
     juce::File getDeadMansPedalFile() const;
 
     juce::AudioPluginFormatManager formatManager;
+    PluginInstanceFactory pluginInstanceFactory;
     juce::KnownPluginList knownPluginList;
     juce::String lastScanSummary { "VST3 scan not run yet." };
     int lastScanPluginCount = 0;

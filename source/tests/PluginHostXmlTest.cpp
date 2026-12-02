@@ -175,6 +175,54 @@ public:
                    "stereo output must be retained when available");
         });
 
+        testCase("injected plugin load, prepare, release and unload follow the host lifecycle", [&] {
+            PluginHost host;
+            host.setPluginInstanceFactoryForTesting(
+                [](const juce::PluginDescription&, double, int, juce::String& error) {
+                    error.clear();
+                    return std::unique_ptr<juce::AudioPluginInstance>(std::make_unique<MonoInputStereoOutputPlugin>());
+                });
+
+            juce::PluginDescription description;
+            description.name = "Lifecycle Probe";
+            description.pluginFormatName = "VST3";
+            description.fileOrIdentifier = "/tmp/lifecycle-probe.vst3";
+            description.uniqueId = 4242;
+            description.isInstrument = true;
+
+            expect(host.loadPluginByDescription(description, 48000.0, 128),
+                   "injected plugin must load through the production path");
+            expect(host.hasLoadedPlugin());
+            expect(host.isPrepared());
+            expect(host.getInstance() != nullptr);
+
+            expect(host.prepareToPlay(96000.0, 256), "prepared plugin must accept a new device geometry");
+            expectEquals(host.getPreparedSampleRate(), 96000.0);
+            expectEquals(host.getPreparedBlockSize(), 256);
+
+            host.releaseResources();
+            expect(!host.isPrepared(), "releaseResources must clear the prepared flag");
+            host.unloadPlugin();
+            expect(!host.hasLoadedPlugin(), "unload must drop the instance");
+            expect(host.getInstance() == nullptr);
+        });
+
+        testCase("injected plugin factory failure preserves the load error", [&] {
+            PluginHost host;
+            host.setPluginInstanceFactoryForTesting(
+                [](const juce::PluginDescription&, double, int, juce::String& error) {
+                    error = "probe load rejected";
+                    return std::unique_ptr<juce::AudioPluginInstance>();
+                });
+
+            juce::PluginDescription description;
+            description.name = "Rejected Probe";
+            description.pluginFormatName = "VST3";
+            expect(!host.loadPluginByDescription(description));
+            expect(host.getLastLoadError().contains("probe load rejected"));
+            expect(!host.hasLoadedPlugin());
+        });
+
         testCase("same-name cached plugins retain independent choices and classification", [&] {
             juce::KnownPluginList plugins;
             juce::PluginDescription instrument;

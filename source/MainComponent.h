@@ -252,7 +252,7 @@ private:
     [[nodiscard]] KeyboardMidiMapper& getKeyboardMidiMapper() override {
         return keyboardMidiMapper;
     }
-    [[nodiscard]] devpiano::layout::PresetFlowSupport& getPresetFlowSupport() override;
+    [[nodiscard]] devpiano::layout::PerformancePreset captureRecordingPresetSnapshot() override;
 
     devpiano::recording::RecordingEngine recordingEngine;
     AudioEngine audioEngine;

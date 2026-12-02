@@ -4,15 +4,10 @@
 #include <juce_core/juce_core.h>
 
 #include "Audio/RuntimeAudioConfig.h"
+#include "Layout/PerformancePreset.h"
 #include "UI/RecordingTypes.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
-
-class KeyboardMidiMapper;
-
-namespace devpiano::layout {
-class PresetFlowSupport;
-}
 
 namespace devpiano::recording {
 
@@ -34,8 +29,7 @@ public:
     [[nodiscard]] virtual juce::Component& getUiComponent() = 0;
     [[nodiscard]] virtual double getCurrentRuntimeSampleRate() const = 0;
     [[nodiscard]] virtual int getCurrentRuntimeBlockSize() const = 0;
-    [[nodiscard]] virtual KeyboardMidiMapper& getKeyboardMidiMapper() = 0;
-    [[nodiscard]] virtual devpiano::layout::PresetFlowSupport& getPresetFlowSupport() = 0;
+    [[nodiscard]] virtual devpiano::layout::PerformancePreset captureRecordingPresetSnapshot() = 0;
 };
 
 } // namespace devpiano::recording

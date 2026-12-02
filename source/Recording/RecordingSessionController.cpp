@@ -562,8 +562,7 @@ void RecordingSessionController::startInternalRecording(std::size_t expectedEven
 
 void RecordingSessionController::recordInitialPresetSnapshot() {
     RecordedPreset snapshot;
-    snapshot.preset = owner.getPresetFlowSupport().captureCurrentState(
-        owner.getKeyboardMidiMapper().getLayout().name, owner.getPresetFlowSupport().getCurrentPresetId());
+    snapshot.preset = owner.captureRecordingPresetSnapshot();
     snapshot.acoustic = audioEngine.captureAcousticSnapshot();
     recordingEngine.recordPresetChange(snapshot);
 }
