@@ -122,7 +122,7 @@ struct SettingsModel {
     bool stretchTuningEnabled = true;
     float duplexResonance = 0.15f;
     devpiano::audio::InstrumentLayers layers;
-    devpiano::core::KeyboardPartitionMode partitionMode = devpiano::core::KeyboardPartitionMode::off;
+    devpiano::core::KeyboardPartitionMode partitionMode = devpiano::core::KeyboardPartitionMode::mainAndNumpad;
     devpiano::core::KeyboardRegionConfig regionA;
     devpiano::core::KeyboardRegionConfig regionB;
     // Persisted ,UI recovery state.
@@ -156,8 +156,8 @@ struct SettingsModel {
     bool cadenceDynamicsEnabled = true;
     float velocityHumanizeAmount = 0.035f;
     float baseVelocityBias = 0.0f;
-    // Persisted UI language code ("en" | "zh-CN").
-    juce::String languageCode { "en" };
+    // Persisted UI language code ("en" | "zh-CN"); first launch defaults to Simplified Chinese.
+    juce::String languageCode { "zh-CN" };
     // Key signature system: global transpose state
     bool midiTranspose = false;
     int keySignature = 0; // semitone offset from C, -7..+7

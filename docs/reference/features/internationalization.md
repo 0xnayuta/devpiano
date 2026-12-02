@@ -75,6 +75,7 @@ auto prompt = TRANS("Delete preset \"{0}\"? This cannot be undone.").replace("{0
 ### 3.2 语言持久化
 
 - 用户选择的语言代码保存于 `SettingsModel::languageCode` 字段中；
+- 首次启动且配置中无 `languageCode` 时默认 `zh-CN`（简体中文）；已有配置中的值优先，不做迁移；
 - `SettingsStore` 加载配置后，`MainComponent` 构造流程调用 `applyLanguage(languageCode)` 激活 locale 并刷新当前主界面；`AppStateBuilder` 只组装状态快照，不执行语言激活。
 
 ---

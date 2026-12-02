@@ -43,7 +43,7 @@ SettingsModel makePopulatedModel() {
     m.keyboardDisplay.customKeyLabels[5] = "hi";
     m.keyboardDisplay.customKeyLabels[100] = "C";
     m.keyboardDisplay.customKeyColours[10] = juce::Colour(0xff00ff00);
-    m.languageCode = "zh-CN";
+    m.languageCode = "en";
     m.lastMidiExportPath = "/tmp/last-export.mid";
     m.lastMidiImportPath = "/tmp/last-import.mid";
     m.keyboardDisplay.showInstrumentFilter = false;
@@ -57,7 +57,7 @@ SettingsModel makePopulatedModel() {
     m.cadenceDynamicsEnabled = false;
     m.velocityHumanizeAmount = 0.08f;
     m.baseVelocityBias = 0.12f;
-    m.partitionMode = devpiano::core::KeyboardPartitionMode::mainAndNumpad;
+    m.partitionMode = devpiano::core::KeyboardPartitionMode::mainOnly;
     m.layers.enabled = true;
     m.layers.pianoEnabled = false;
     m.layers.pluginEnabled = true;
@@ -123,7 +123,7 @@ public:
             expectEquals(loaded.keyboardDisplay.customKeyLabels[5], juce::String("hi"));
             expectEquals(loaded.keyboardDisplay.customKeyLabels[100], juce::String("C"));
             expect(loaded.keyboardDisplay.customKeyColours[10] == juce::Colour(0xff00ff00), "colour must round-trip");
-            expectEquals(loaded.languageCode, juce::String("zh-CN"));
+            expectEquals(loaded.languageCode, juce::String("en"));
             expectEquals(loaded.lastMidiExportPath, juce::String("/tmp/last-export.mid"));
             expectEquals(loaded.lastMidiImportPath, juce::String("/tmp/last-import.mid"));
             expect(!loaded.keyboardDisplay.showInstrumentFilter);
@@ -163,8 +163,15 @@ public:
             layout.regionB = loaded.regionB;
             mapper.setLayout(layout);
             mapper.setPartitionMode(loaded.partitionMode);
-            expect(mapper.handleKeyPressed(juce::KeyPress(juce::KeyPress::numberPad1), ks));
-            expect(ks.isNoteOn(4, 77), "loaded regionB settings must route Num 1 note to channel 4, pitch 77");
+            // mainOnly routes Q through region A (ch 3, -7 semitones, -1 octave)
+            // and P through region B (ch 4, +5 semitones, +1 octave); numpad stays silent.
+            expect(mapper.handleKeyPressed(juce::KeyPress('q'), ks));
+            expect(ks.isNoteOn(3, 53), "loaded regionA settings must route Q to channel 3, pitch 53");
+            mapper.releaseAllHeldKeys(ks);
+            expect(mapper.handleKeyPressed(juce::KeyPress('p'), ks));
+            expect(ks.isNoteOn(4, 105), "loaded regionB settings must route P to channel 4, pitch 105");
+            mapper.releaseAllHeldKeys(ks);
+            expect(!mapper.handleKeyPressed(juce::KeyPress(juce::KeyPress::numberPad1), ks));
             mapper.releaseAllHeldKeys(ks);
         });
 
