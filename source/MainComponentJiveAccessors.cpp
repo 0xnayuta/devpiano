@@ -125,13 +125,18 @@ void MainComponent::setInstrumentFilterVisible(bool visible) {
 void MainComponent::showPluginBrowseDialog() {
     auto chooser = std::make_shared<juce::FileChooser>(TRANS("Select VST3 Plugin Folder"),
                                                        juce::File(getPluginPathText()), "", true);
+    auto safeThis = juce::Component::SafePointer<MainComponent>(this);
     chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                         [this, chooser](const juce::FileChooser& fc) {
-                             auto folder = fc.getResult();
-                             if (folder.exists()) {
-                                 setPluginPathText(folder.getFullPathName());
-                                 pluginOperationController->scanPlugins();
+                         [safeThis, chooser](const juce::FileChooser& fc) {
+                             if (safeThis == nullptr) {
+                                 return;
                              }
+                             const auto folder = fc.getResult();
+                             if (!folder.exists() || safeThis->pluginOperationController == nullptr) {
+                                 return;
+                             }
+                             safeThis->setPluginPathText(folder.getFullPathName());
+                             safeThis->pluginOperationController->scanPlugins();
                          });
 }
 

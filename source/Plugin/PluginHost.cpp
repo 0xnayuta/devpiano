@@ -139,27 +139,32 @@ bool PluginHost::advanceVst3ScanStep() {
 
     // Blacklisted files come from the dead-man's pedal list: they crashed a
     // previous scan and were therefore deferred to the end of this one.
-    if (const auto crashProne = knownPluginList.getBlacklistedFiles(); !crashProne.isEmpty()) {
-        DP_LOG_WARN("VST3 scan finished with " + juce::String(crashProne.size())
-                    + " crash-prone plugin(s) deferred to the end of the scan order.");
+    const auto blacklistedCount = knownPluginList.getBlacklistedFiles().size();
+    if (blacklistedCount > 0) {
+        DP_LOG_WARN("VST3 scan finished with " + juce::String(blacklistedCount)
+                    + " blacklisted plugin(s); clear the dead-man's pedal list to retry them.");
     }
 
     const auto pluginCount = knownPluginList.getNumTypes();
     lastScanPluginCount = pluginCount;
     lastScanFailedCount = lastScanFailedFiles.size();
     const auto failedCount = lastScanFailedFiles.size();
+    const auto blacklistSuffix = blacklistedCount > 0
+        ? ", " + juce::String(blacklistedCount) + " blacklisted (retry after clearing the dead-man's pedal list)"
+        : juce::String();
 
     if (pluginCount > 0) {
         lastScanSummary = "VST3 scan complete: " + juce::String(pluginCount) + " plugin(s), "
-            + juce::String(failedCount) + " failed" + (failedCount > 0 ? " (see log)." : ".");
+            + juce::String(failedCount) + " failed" + blacklistSuffix + (failedCount > 0 ? " (see log)." : ".");
         DP_LOG_INFO("VST3 scan complete: " + juce::String(pluginCount) + " plugin(s), " + juce::String(failedCount)
-                    + " failed");
+                    + " failed" + blacklistSuffix);
     } else if (failedCount > 0) {
-        lastScanSummary = "VST3 scan found no plugins; " + juce::String(failedCount) + " failed (see log).";
-        DP_LOG_WARN("VST3 scan found no plugins: " + juce::String(failedCount) + " failed files");
+        lastScanSummary
+            = "VST3 scan found no plugins; " + juce::String(failedCount) + " failed" + blacklistSuffix + " (see log).";
+        DP_LOG_WARN("VST3 scan found no plugins: " + juce::String(failedCount) + " failed files" + blacklistSuffix);
     } else {
-        lastScanSummary = "VST3 scan complete: no plugins found.";
-        DP_LOG_INFO("VST3 scan complete: no plugins found.");
+        lastScanSummary = "VST3 scan complete: no plugins found" + blacklistSuffix + ".";
+        DP_LOG_INFO("VST3 scan complete: no plugins found" + blacklistSuffix);
     }
 
     isScanning = false;
@@ -433,7 +438,18 @@ juce::File PluginHost::getDeadMansPedalFile() const {
     }
 
     auto directory = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("DevPiano");
-    directory.createDirectory();
+    const auto createResult = directory.createDirectory();
+    if (createResult.failed()) {
+        DP_LOG_WARN("[PluginHost] Failed to create dead-man's pedal directory: " + directory.getFullPathName() + " - "
+                    + createResult.getErrorMessage());
+        directory = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("DevPiano");
+        const auto fallbackResult = directory.createDirectory();
+        if (fallbackResult.failed()) {
+            DP_LOG_ERROR("[PluginHost] Failed to create fallback dead-man's pedal directory: "
+                         + directory.getFullPathName() + " - " + fallbackResult.getErrorMessage());
+            return {};
+        }
+    }
     return directory.getChildFile("vst3-dead-mans-pedal.txt");
 }
 
@@ -445,16 +461,42 @@ void PluginHost::setDeadMansPedalFile(juce::File file) {
 bool PluginHost::configureDefaultBuses(juce::AudioPluginInstance& instance) {
     instance.enableAllBuses();
 
-    auto layout = instance.getBusesLayout();
-    if (layout.outputBuses.isEmpty()) {
+    const auto originalLayout = instance.getBusesLayout();
+    if (originalLayout.outputBuses.isEmpty()) {
         return true;
     }
 
-    layout.outputBuses.getReference(0) = juce::AudioChannelSet::stereo();
-
-    if (!layout.inputBuses.isEmpty() && layout.getMainInputChannelSet() != juce::AudioChannelSet::disabled()) {
-        layout.inputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+    auto preferredLayout = originalLayout;
+    preferredLayout.outputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+    if (!preferredLayout.inputBuses.isEmpty()
+        && preferredLayout.getMainInputChannelSet() != juce::AudioChannelSet::disabled()) {
+        preferredLayout.inputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+    }
+    if (instance.setBusesLayout(preferredLayout)) {
+        return true;
     }
 
-    return instance.setBusesLayout(layout);
+    // A mono input effect cannot adopt a stereo main input. This host does not
+    // feed audio input into instruments, so retry with the input buses disabled
+    // rather than discarding the plugin instance.
+    auto outputOnlyLayout = originalLayout;
+    outputOnlyLayout.outputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+    for (auto& inputBus : outputOnlyLayout.inputBuses) {
+        inputBus = juce::AudioChannelSet::disabled();
+    }
+    if (instance.setBusesLayout(outputOnlyLayout)) {
+        DP_LOG_WARN("[PluginHost] Plugin rejected stereo input; using output-only bus layout: " + instance.getName());
+        return true;
+    }
+
+    // Final fallback: keep the plugin's own valid layout instead of failing the
+    // whole load when its output cannot be forced to stereo.
+    if (instance.setBusesLayout(originalLayout)) {
+        DP_LOG_WARN("[PluginHost] Plugin rejected stereo output/input; keeping native bus layout: "
+                    + instance.getName());
+        return true;
+    }
+
+    DP_LOG_ERROR("[PluginHost] Failed to establish any usable bus layout: " + instance.getName());
+    return false;
 }

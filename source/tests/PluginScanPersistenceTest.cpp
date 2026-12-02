@@ -92,6 +92,9 @@ private:
                 const auto blacklisted = host.getBlacklistedPluginFiles();
                 expect(blacklisted.contains(crashedPluginPath),
                        "the crashed plugin recorded in the pedal file must be blacklisted");
+                while (host.advanceVst3ScanStep()) { }
+                expect(host.getLastScanSummary().containsIgnoreCase("blacklisted"),
+                       "OBS-001 scan summary must expose blacklisted plugins");
 
                 host.cancelVst3ScanSession();
             }

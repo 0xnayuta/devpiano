@@ -34,6 +34,69 @@ std::unique_ptr<juce::XmlElement> makeSinglePluginListXml() {
 
 } // namespace
 
+class MonoInputStereoOutputPlugin final : public juce::AudioPluginInstance {
+public:
+    MonoInputStereoOutputPlugin()
+        : AudioPluginInstance(BusesProperties()
+                                  .withInput("Input", juce::AudioChannelSet::mono(), true)
+                                  .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
+    }
+
+    const juce::String getName() const override {
+        return "MonoInputStereoOutputPlugin";
+    }
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override {
+        const auto input = layouts.getMainInputChannelSet();
+        const auto output = layouts.getMainOutputChannelSet();
+        return (input == juce::AudioChannelSet::disabled() || input == juce::AudioChannelSet::mono())
+            && output == juce::AudioChannelSet::stereo();
+    }
+    void prepareToPlay(double, int) override {
+    }
+    void releaseResources() override {
+    }
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {
+    }
+    double getTailLengthSeconds() const override {
+        return 0.0;
+    }
+    bool acceptsMidi() const override {
+        return true;
+    }
+    bool producesMidi() const override {
+        return false;
+    }
+    bool hasEditor() const override {
+        return false;
+    }
+    juce::AudioProcessorEditor* createEditor() override {
+        return nullptr;
+    }
+    int getNumPrograms() override {
+        return 1;
+    }
+    int getCurrentProgram() override {
+        return 0;
+    }
+    void setCurrentProgram(int) override {
+    }
+    const juce::String getProgramName(int) override {
+        return {};
+    }
+    void changeProgramName(int, const juce::String&) override {
+    }
+    void getStateInformation(juce::MemoryBlock&) override {
+    }
+    void setStateInformation(const void*, int) override {
+    }
+    void fillInPluginDescription(juce::PluginDescription& description) const override {
+        description.name = getName();
+        description.pluginFormatName = "VST3";
+        description.numInputChannels = 1;
+        description.numOutputChannels = 2;
+    }
+};
+
 class PluginXmlRoundTripTest final : public juce::UnitTest {
 public:
     PluginXmlRoundTripTest()
@@ -101,6 +164,17 @@ public:
             juce::ignoreUnused(host.restoreKnownPluginListFromXml(garbage));
             expect(host.getKnownPluginNames().isEmpty(), "garbage must not produce plugin names");
         });
+        testCase("mono-input plugin falls back to an output-only bus layout", [&] {
+            MonoInputStereoOutputPlugin plugin;
+            expect(PluginHost::configureDefaultBuses(plugin),
+                   "ERR-002 a valid mono-input plugin must not fail bus configuration");
+            const auto layout = plugin.getBusesLayout();
+            expectEquals(layout.getMainInputChannelSet().size(), 0,
+                         "fallback should disable the unsupported input bus");
+            expect(layout.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(),
+                   "stereo output must be retained when available");
+        });
+
         testCase("same-name cached plugins retain independent choices and classification", [&] {
             juce::KnownPluginList plugins;
             juce::PluginDescription instrument;
