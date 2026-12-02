@@ -698,6 +698,7 @@ void refreshTitles(::jive::GuiItem& root) {
         { "transport-card-title", "Transport Controls" },
         { "transport-grid-1", "Transport Grid 1" },
         { "record-btn", "Record" },
+        { "play-btn", "Play" },
         { "speed-label", "Playback Speed" },
         { "speed-knob", "Playback Speed" },
         { "stop-btn", "Stop" },

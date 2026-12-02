@@ -40,6 +40,7 @@ public:
     [[nodiscard]] juce::StringArray getPresetIds() const;
     [[nodiscard]] juce::StringArray getPresetDisplayNames() const;
     [[nodiscard]] juce::String getCurrentPresetId() const;
+    [[nodiscard]] juce::String getCurrentPresetDisplayName() const;
     [[nodiscard]] int getPresetCount() const;
 
     [[nodiscard]] PerformancePreset captureCurrentState(const juce::String& name, const juce::String& uuid = {}) const;

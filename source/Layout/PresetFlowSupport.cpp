@@ -58,6 +58,18 @@ juce::String PresetFlowSupport::getCurrentPresetId() const {
     return currentPresetId;
 }
 
+juce::String PresetFlowSupport::getCurrentPresetDisplayName() const {
+    if (currentPresetId.isEmpty()) {
+        return {};
+    }
+    for (const auto& preset : cachedPresets) {
+        if (preset.uuid == currentPresetId) {
+            return preset.name.isNotEmpty() ? preset.name : "Untitled";
+        }
+    }
+    return {};
+}
+
 int PresetFlowSupport::getPresetCount() const {
     return static_cast<int>(cachedPresets.size());
 }

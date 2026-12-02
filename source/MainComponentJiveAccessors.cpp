@@ -397,7 +397,7 @@ void MainComponent::setControlsPresets(const juce::StringArray& presetIds, const
         const auto selectedIndex = devpiano::ui::presetIdIndex(presetIds, currentPresetId);
         for (int i = 0; i < presetIds.size(); ++i) {
             const auto displayName = (i < presetDisplayNames.size()) ? presetDisplayNames[i] : presetIds[i];
-            combo->addItem(TRANS(displayName), i + 1);
+            combo->addItem(displayName, i + 1);
         }
 
         if (presetIds.isEmpty()) {
@@ -923,8 +923,9 @@ void MainComponent::updateStatusBar() {
             sourceName = (appSettings.builtinTone == SettingsModel::BuiltinTone::piano) ? TRANS("Built-in: Piano")
                                                                                         : TRANS("Built-in: Sine");
         }
-        const auto preset = (presetFlowSupport != nullptr) ? presetFlowSupport->getCurrentPresetId() : juce::String {};
-        displayText = preset.isNotEmpty() ? (sourceName + " (" + TRANS(preset) + ")") : sourceName;
+        const auto presetName
+            = (presetFlowSupport != nullptr) ? presetFlowSupport->getCurrentPresetDisplayName() : juce::String {};
+        displayText = presetName.isNotEmpty() ? (sourceName + " (" + presetName + ")") : sourceName;
     }
     viewHost.setText("plugin-name-label", displayText);
 
@@ -988,7 +989,7 @@ void MainComponent::updateStatusBar() {
     viewHost.setText("metronome-status-label", metronomeIndicator);
     const auto groupIndicator = " [" + TRANS("Group") + " " + keyboardMidiMapper.getActiveGroup().name + "]";
     const auto statusRight
-        = keyName + " (" + transposeStr + ")" + bullet + TRANS(layoutName) + groupIndicator + pedalIndicator;
+        = keyName + " (" + transposeStr + ")" + bullet + layoutName + groupIndicator + pedalIndicator;
     viewHost.setText("time-label", statusRight);
 }
 

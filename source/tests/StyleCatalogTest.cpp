@@ -866,6 +866,7 @@ private:
         const auto initialEditorTitle = titleOf("plugin-path-editor");
         const auto initialPresetTitle = titleOf("preset-combo");
         const auto initialSpeedTitle = titleOf("speed-knob");
+        const auto initialPlayTitle = titleOf("play-btn");
 
         // Switch to zh-CN and trigger refreshTitles (the runtime mechanism used on language switch).
         devpiano::locale::activate(devpiano::locale::Language::zhCN);
@@ -877,11 +878,13 @@ private:
         const auto zhEditorTitle = titleOf("plugin-path-editor");
         const auto zhPresetTitle = titleOf("preset-combo");
         const auto zhSpeedTitle = titleOf("speed-knob");
+        const auto zhPlayTitle = titleOf("play-btn");
 
         expectNotEquals(zhHeaderTitle, initialHeaderTitle, "container title must update under localized mappings");
         expectNotEquals(zhEditorTitle, initialEditorTitle, "editor title must update under localized mappings");
         expectNotEquals(zhPresetTitle, initialPresetTitle, "preset combo title must update under localized mappings");
         expectNotEquals(zhSpeedTitle, initialSpeedTitle, "speed slider title must update under localized mappings");
+        expectNotEquals(zhPlayTitle, initialPlayTitle, "play button title must update under localized mappings");
         // Switch back to English: fallback mechanism must restore original titles.
         devpiano::locale::activate(devpiano::locale::Language::en);
         devpiano::ui::jive::refreshTitles(*item);
@@ -891,6 +894,7 @@ private:
         expectEquals(titleOf("plugin-path-editor"), initialEditorTitle, "fallback must restore initial editor title");
         expectEquals(titleOf("preset-combo"), initialPresetTitle, "fallback must restore initial preset combo title");
         expectEquals(titleOf("speed-knob"), initialSpeedTitle, "fallback must restore initial speed slider title");
+        expectEquals(titleOf("play-btn"), initialPlayTitle, "fallback must restore initial play button title");
     }
 };
 
