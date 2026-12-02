@@ -35,6 +35,7 @@ countries: cn
 "Export MIDI" = "导出 MIDI"
 "Export WAV" = "导出 WAV"
 "Exporting..." = "正在导出..."
+"Exporting {0} ... {1}%" = "正在导出 {0} ... {1}%"
 "Export cancelled." = "导出已取消。"
 "Export failed during plugin rendering." = "插件渲染期间导出失败。"
 "Export failed during sine synth rendering." = "正弦合成渲染期间导出失败。"

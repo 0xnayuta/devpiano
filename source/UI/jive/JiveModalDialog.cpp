@@ -483,7 +483,9 @@ juce::ValueTree JiveModalDialog::makeProgressLayout(const juce::String& initialM
     root.appendChild(msg, nullptr);
 
     auto bar = node("ProgressBar", "dialog-progress-bar");
+    bar.setProperty("width", 280, nullptr);
     bar.setProperty("height", 16, nullptr);
+    bar.setProperty("align-self", "centre", nullptr);
     root.appendChild(bar, nullptr);
 
     root.appendChild(makeDialogButtons({}, cancelText), nullptr);

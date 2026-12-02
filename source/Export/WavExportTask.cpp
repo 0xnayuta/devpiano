@@ -8,6 +8,10 @@
 
 namespace {
 
+juce::String exportProgressStatus(const juce::String& fileName, int percent) {
+    return TRANS("Exporting {0} ... {1}%").replace("{1}", juce::String(percent)).replace("{0}", fileName);
+}
+
 struct ProgressContentWrapper final : public juce::Component {
     ProgressContentWrapper(devpiano::ui::ViewHost vh, std::function<void()> onCancelFn)
         : viewHost(std::move(vh))
@@ -129,12 +133,13 @@ void WavExportTask::startAsync(CompletionCallback onComplete) {
     currentProgress.store(0.0);
     {
         const juce::ScopedLock sl(messageLock);
-        currentStatusMessage = TRANS("Exporting...");
+        currentStatusMessage = exportProgressStatus(destinationFile.getFileName(), 0);
         errorMessage.clear();
     }
 
     // Build JIVE progress dialog layout
-    auto layout = devpiano::ui::jive::JiveModalDialog::makeProgressLayout(TRANS("Exporting..."));
+    auto layout = devpiano::ui::jive::JiveModalDialog::makeProgressLayout(
+        exportProgressStatus(destinationFile.getFileName(), 0));
     devpiano::ui::ViewHost viewHost;
     viewHost.loadLayout(layout, true);
 
@@ -178,7 +183,7 @@ bool WavExportTask::runSync() {
     currentProgress.store(0.0);
     {
         const juce::ScopedLock sl(messageLock);
-        currentStatusMessage = TRANS("Exporting...");
+        currentStatusMessage = exportProgressStatus(destinationFile.getFileName(), 0);
         errorMessage.clear();
     }
 
@@ -254,7 +259,7 @@ void WavExportTask::run() {
     using namespace devpiano::exporting;
 
     setProgress(0.0);
-    setStatusMessage(TRANS("Exporting..."));
+    setStatusMessage(exportProgressStatus(destinationFile.getFileName(), 0));
 
     auto isCancelled = [this]() noexcept { return threadShouldExit() || cancelRequested.load(); };
 
@@ -262,7 +267,7 @@ void WavExportTask::run() {
         setProgress(p);
         const auto percent = static_cast<int>(p * 100.0);
         if (percent % 10 == 0 || p >= 1.0) {
-            setStatusMessage(TRANS("Exporting...") + " " + juce::String(percent) + "%");
+            setStatusMessage(exportProgressStatus(destinationFile.getFileName(), percent));
         }
         return !isCancelled();
     };
