@@ -11,10 +11,12 @@
 
 #include "Audio/AudioDeviceDiagnostics.h"
 #include "Audio/AudioEngine.h"
+#include "Audio/RuntimeAudioConfig.h"
 #include "Core/AppState.h"
 #include "Core/MetronomeModel.h"
 #include "Diagnostics/DevPianoLogger.h"
 #include "Input/KeyboardMidiMapper.h"
+#include "Layout/PresetFlowHost.h"
 #include "Layout/PresetFlowSupport.h"
 #include "Locale/LocaleManager.h"
 #include "Midi/MidiChannelMapper.h"
@@ -23,8 +25,10 @@
 
 #include "Plugin/PluginHost.h"
 #include "Plugin/PluginOperationController.h"
+#include "Plugin/PluginOperationHost.h"
 #include "Recording/RecordingEngine.h"
 #include "Recording/RecordingSessionController.h"
+#include "Recording/RecordingSessionHost.h"
 #include "Settings/SettingsModel.h"
 #include "Settings/SettingsStore.h"
 #include "Settings/SettingsWindowManager.h"
@@ -42,10 +46,10 @@ class TimelineBar;
 class MainComponent final : public juce::AudioAppComponent,
                             private juce::Timer,
                             public juce::FileDragAndDropTarget,
-                            private juce::MidiKeyboardState::Listener {
-    friend class devpiano::layout::PresetFlowSupport;
-    friend class devpiano::recording::RecordingSessionController;
-    friend class devpiano::plugin::PluginOperationController;
+                            private juce::MidiKeyboardState::Listener,
+                            private devpiano::layout::PresetFlowHost,
+                            private devpiano::recording::RecordingSessionHost,
+                            private devpiano::plugin::PluginOperationHost {
     friend class devpiano::settings::SettingsWindowManager;
 
 public:
@@ -70,7 +74,7 @@ public:
     void fileDragExit(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
-    void restoreKeyboardFocus();
+    void restoreKeyboardFocus() override;
     static juce::Rectangle<int> getMainContentResizeLimits();
     void persistMainContentSize(int width, int height);
     /// Hot reloads design_tokens.json and style_sheets.json at runtime without restarting.
@@ -97,10 +101,7 @@ protected:
     void focusLost(juce::Component::FocusChangeType cause) override;
 
 private:
-    struct RuntimeAudioConfig {
-        double sampleRate = 48000.0;
-        int blockSize = 128;
-    };
+    using RuntimeAudioConfig = devpiano::audio::RuntimeAudioConfig;
 
     // MidiKeyboardState::Listener interface
     void handleNoteOn(juce::MidiKeyboardState* source, int midiChannel, int midiNoteNumber, float velocity) override;
@@ -129,12 +130,12 @@ private:
     void applyPluginRecoverySettings(const SettingsModel::PluginRecoverySettingsView& pluginRecovery);
     void handlePerformanceUiChanged();
     void applyUiStateToAudioEngine();
-    void updateMetronomeUi();
+    void updateMetronomeUi() override;
     void showMetronomeTempoMenu();
     void handleMetronomeTap();
-    void syncUiFromSettings(bool publishPerformanceEvents = true);
+    void syncUiFromSettings(bool publishPerformanceEvents = true) override;
     void syncSettingsFromUi();
-    void reconfigureChannelMapper(bool publishAudio = true);
+    void reconfigureChannelMapper(bool publishAudio = true) override;
     void handlePresetShortcut(int index);
     void suppressTextInputMethods();
     void initialiseAudioDevice();
@@ -151,12 +152,12 @@ private:
     void finishAudioDeviceRebuild();
     void collectCurrentSettingsState();
     void saveSettingsNow();
-    void saveSettingsSoon();
+    void saveSettingsSoon() override;
     // Persists the in-memory settings model exactly as-is, skipping the
     // UI/audio-device collection pass.  Crash-safe incremental writers (the
     // plugin scanner) run inside an audio-device rebuild closure, where
     // re-capturing device state would be both redundant and misleading.
-    void persistSettingsModelSnapshot();
+    void persistSettingsModelSnapshot() override;
     void showSettingsDialog();
     [[nodiscard]] bool isSettingsWindowOpen() const;
     [[nodiscard]] bool isSoftPedalDown() const noexcept {
@@ -169,9 +170,9 @@ private:
     void renderReadOnlyUiState(const devpiano::core::AppState& appState);
 
     // ── JIVE plugin panel accessors ──
-    void setPluginPathText(const juce::String& text);
-    [[nodiscard]] juce::String getPluginPathText() const;
-    [[nodiscard]] juce::String getSelectedPluginIdentifier() const;
+    void setPluginPathText(const juce::String& text) override;
+    [[nodiscard]] juce::String getPluginPathText() const override;
+    [[nodiscard]] juce::String getSelectedPluginIdentifier() const override;
     void setPluginPanelExpanded(bool expanded);
     void refreshPluginStatusEllipsis();
     void updatePluginPanelState(const devpiano::ui::PluginPanelState& state);
@@ -189,17 +190,17 @@ private:
     void setControlsValues(float masterGain, float attack, float decay, float sustain, float release);
     void setControlsPianoValues(SettingsModel::BuiltinTone tone, float brightness, float hammerHardness,
                                 float resonance);
-    void setControlsPlaybackSpeed(double speed);
+    void setControlsPlaybackSpeed(double speed) override;
     void setControlsPresets(const juce::StringArray& presetIds, const juce::String& currentPresetId,
                             const juce::StringArray& presetDisplayNames);
-    [[nodiscard]] juce::String getSelectedPresetId() const;
+    [[nodiscard]] juce::String getSelectedPresetId() const override;
     void updateControlsPresetActionButtons();
-    void setRecordingControlsState(devpiano::ui::RecordingControlsState state);
+    void setRecordingControlsState(devpiano::ui::RecordingControlsState state) override;
     [[nodiscard]] juce::Rectangle<int> getRecentFilesButtonScreenBounds() const;
     void refreshControlsTexts();
 
     // ── JIVE keyboard area accessors ──
-    CustomKeyboard& getCustomKeyboard();
+    CustomKeyboard& getCustomKeyboard() override;
     void setKeyboardViewPosition(int midiNote, int pixelOffset = -1);
     [[nodiscard]] int getKeyboardViewPositionX() const noexcept;
 
@@ -210,28 +211,48 @@ private:
 
     // ── JIVE status bar accessors ──
     void updateStatusBar();
-    void showStatusMessage(const juce::String& text, int timeoutMs = 3000);
+    void showStatusMessage(const juce::String& text, int timeoutMs = 3000) override;
     void notifyMidiActivity();
     [[nodiscard]] class StatusBarMidiDot* getStatusBarMidiDot() const;
 
-    void refreshReadOnlyUiStateFromCurrentSnapshot();
+    void refreshReadOnlyUiStateFromCurrentSnapshot() override;
     void refreshPluginUiState();
-    void finishPluginUiAction(bool shouldSaveSettings);
+    void finishPluginUiAction(bool shouldSaveSettings) override;
     [[nodiscard]] devpiano::core::AppState buildAppStateSnapshot() const;
-    double getCurrentRuntimeSampleRate() const;
-    int getCurrentRuntimeBlockSize() const;
+    double getCurrentRuntimeSampleRate() const override;
+    int getCurrentRuntimeBlockSize() const override;
     void applyLanguage(const juce::String& code);
     void refreshAllTexts();
     void showRecentFilesMenu();
     void saveRecentFiles();
 
     [[nodiscard]] RuntimeAudioConfig getCurrentRuntimeAudioConfig() const;
-    void runPluginActionWithAudioDeviceRebuild(const std::function<void(const RuntimeAudioConfig&)>& action);
-    void runPluginActionWithAudioDeviceRebuild(const std::function<void()>& action);
+    void runPluginActionWithAudioDeviceRebuild(const std::function<void(const RuntimeAudioConfig&)>& action) override;
+    void runPluginActionWithAudioDeviceRebuild(const std::function<void()>& action) override;
 
     void handleKeyBindingEditRequest(int midiNote, int physicalKeyCode = 0);
     void applyKeyBindingEditResult(int midiNote, int physicalKeyCode, const struct KeyBindingEditResult& result);
     void handleNoteStarted(int outputChannel);
+
+    // Narrow controller host interfaces.
+    juce::Component& getUiComponent() override {
+        return *this;
+    }
+    void closePluginEditorWindowForAsyncClose() override;
+    void requestPluginEditorWindowClosedAsync() override;
+    [[nodiscard]] SettingsModel& getSettingsModel() override {
+        return appSettings;
+    }
+    [[nodiscard]] AudioEngine& getAudioEngine() override {
+        return audioEngine;
+    }
+    [[nodiscard]] devpiano::recording::RecordingEngine& getRecordingEngine() override {
+        return recordingEngine;
+    }
+    [[nodiscard]] KeyboardMidiMapper& getKeyboardMidiMapper() override {
+        return keyboardMidiMapper;
+    }
+    [[nodiscard]] devpiano::layout::PresetFlowSupport& getPresetFlowSupport() override;
 
     devpiano::recording::RecordingEngine recordingEngine;
     AudioEngine audioEngine;

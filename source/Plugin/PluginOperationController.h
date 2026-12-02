@@ -6,10 +6,10 @@
 #include <juce_events/juce_events.h>
 #include <memory>
 
+#include "Plugin/PluginOperationHost.h"
 #include "Settings/SettingsModel.h"
 
 class AudioEngine;
-class MainComponent;
 class PluginHost;
 class PluginEditorWindow;
 
@@ -21,7 +21,7 @@ namespace devpiano::plugin {
 
 class PluginOperationController final : private juce::AsyncUpdater {
 public:
-    PluginOperationController(MainComponent& owner, PluginHost& pluginHost, SettingsModel& appSettings);
+    PluginOperationController(PluginOperationHost& owner, PluginHost& pluginHost, SettingsModel& appSettings);
     ~PluginOperationController() override;
 
     void restorePluginStateOnStartup();
@@ -31,6 +31,9 @@ public:
     void togglePluginEditor();
     void scanPlugins();
     void closePluginEditorWindow();
+    void requestEditorWindowClosedAsync() {
+        handlePluginEditorWindowClosedAsync();
+    }
     void handleImportVst3File(const juce::File& file);
 
     [[nodiscard]] bool hasEditorWindowOpen() const noexcept;
@@ -56,7 +59,7 @@ private:
     void handleAsyncUpdate() override;
     void finishScanSessionAndCommitState();
 
-    MainComponent& owner;
+    PluginOperationHost& owner;
     PluginHost& pluginHost;
     SettingsModel& appSettings;
 

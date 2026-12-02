@@ -1,7 +1,6 @@
 #include "PluginOperationController.h"
 
 #include "Diagnostics/Log.h"
-#include "MainComponent.h"
 #include "Plugin/PluginFlowSupport.h"
 #include "Plugin/PluginHost.h"
 #include "UI/PluginEditorWindow.h"
@@ -9,7 +8,7 @@
 
 namespace devpiano::plugin {
 
-PluginOperationController::PluginOperationController(MainComponent& ownerIn, PluginHost& pluginHostIn,
+PluginOperationController::PluginOperationController(PluginOperationHost& ownerIn, PluginHost& pluginHostIn,
                                                      SettingsModel& appSettingsIn)
     : owner(ownerIn)
     , pluginHost(pluginHostIn)
@@ -203,7 +202,7 @@ void PluginOperationController::restoreLastPluginOnStartup(const StartupPluginRe
 }
 
 void PluginOperationController::restorePluginByIdentifierOnStartup(const juce::String& identifier) {
-    owner.runPluginActionWithAudioDeviceRebuild([this, identifier](const MainComponent::RuntimeAudioConfig& config) {
+    owner.runPluginActionWithAudioDeviceRebuild([this, identifier](const devpiano::audio::RuntimeAudioConfig& config) {
         if (!pluginHost.loadPluginByIdentifier(identifier, config.sampleRate, config.blockSize)) {
             DP_LOG_ERROR("[Plugin] startup restore failed: " + identifier + " - " + pluginHost.getLastLoadError());
         }
@@ -223,7 +222,7 @@ void PluginOperationController::loadPluginByIdentifierAndCommitState(const juce:
     bool loaded = false;
     juce::String loadError;
     owner.runPluginActionWithAudioDeviceRebuild(
-        [this, identifier, &loaded, &loadError](const MainComponent::RuntimeAudioConfig& config) {
+        [this, identifier, &loaded, &loadError](const devpiano::audio::RuntimeAudioConfig& config) {
             loaded = pluginHost.loadPluginByIdentifier(identifier, config.sampleRate, config.blockSize);
             loadError = pluginHost.getLastLoadError();
         });
@@ -254,14 +253,16 @@ std::unique_ptr<juce::AudioProcessorEditor> PluginOperationController::tryCreate
 }
 
 void PluginOperationController::handlePluginEditorWindowClosedAsync() {
-    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainComponent>(&owner)] {
-        if (safe == nullptr) {
-            return;
-        }
+    auto* host = &owner;
+    juce::MessageManager::callAsync(
+        [host, safe = juce::Component::SafePointer<juce::Component>(&owner.getUiComponent())] {
+            if (safe == nullptr) {
+                return;
+            }
 
-        safe->pluginOperationController->closePluginEditorWindow();
-        safe->finishPluginUiAction(false);
-    });
+            host->closePluginEditorWindowForAsyncClose();
+            host->finishPluginUiAction(false);
+        });
 }
 
 void PluginOperationController::closePluginEditorWindow() {
@@ -269,15 +270,17 @@ void PluginOperationController::closePluginEditorWindow() {
 }
 
 void PluginOperationController::openPluginEditorWindow(std::unique_ptr<juce::AudioProcessorEditor> editor) {
-    auto closeEditorWindow = [safe = juce::Component::SafePointer<MainComponent>(&owner)] {
-        if (safe != nullptr) {
-            safe->pluginOperationController->handlePluginEditorWindowClosedAsync();
-        }
-    };
+    auto closeEditorWindow
+        = [host = &owner, safe = juce::Component::SafePointer<juce::Component>(&owner.getUiComponent())] {
+              if (safe != nullptr) {
+                  host->requestPluginEditorWindowClosedAsync();
+              }
+          };
 
     pluginEditorWindow
         = std::make_unique<PluginEditorWindow>(pluginHost.getCurrentPluginName(), std::move(editor), closeEditorWindow);
-    pluginEditorWindow->centreAroundComponent(&owner, pluginEditorWindow->getContentComponent()->getWidth(),
+    pluginEditorWindow->centreAroundComponent(&owner.getUiComponent(),
+                                              pluginEditorWindow->getContentComponent()->getWidth(),
                                               pluginEditorWindow->getContentComponent()->getHeight());
     pluginEditorWindow->setVisible(true);
     devpiano::ui::applyAppWindowIcon(*pluginEditorWindow);

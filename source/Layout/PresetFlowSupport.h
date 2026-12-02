@@ -5,18 +5,17 @@
 #include <vector>
 
 #include "Layout/PerformancePreset.h"
+#include "Layout/PresetFlowHost.h"
 
 namespace devpiano::recording {
 struct RecordedPreset;
 }
 
-class MainComponent;
-
 namespace devpiano::layout {
 
 class PresetFlowSupport final {
 public:
-    explicit PresetFlowSupport(MainComponent& owner);
+    explicit PresetFlowSupport(PresetFlowHost& owner);
     ~PresetFlowSupport();
 
     // ---- Apply ----
@@ -55,7 +54,7 @@ private:
     /// Save the current live state as a preset to `file` and refresh the UI.
     void savePresetFromCurrentState(const juce::String& name, const juce::File& file, const juce::String& uuid = {});
 
-    MainComponent& owner;
+    PresetFlowHost& owner;
     std::vector<PerformancePreset> cachedPresets;
     juce::File lastScannedDir;
     juce::Time lastDirModificationTime;

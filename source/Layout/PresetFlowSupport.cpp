@@ -1,14 +1,17 @@
 #include "UI/CustomKeyboard.h"
 
+#include "Audio/AudioEngine.h"
 #include "Diagnostics/Log.h"
+#include "Input/KeyboardMidiMapper.h"
 #include "Layout/PresetFlowSupport.h"
-#include "MainComponent.h"
 #include "Recording/RecordedPreset.h"
+#include "Recording/RecordingEngine.h"
+#include "Settings/SettingsModel.h"
 #include "UI/jive/JiveModalDialog.h"
 
 namespace devpiano::layout {
 
-PresetFlowSupport::PresetFlowSupport(MainComponent& ownerIn)
+PresetFlowSupport::PresetFlowSupport(PresetFlowHost& ownerIn)
     : owner(ownerIn) {
     refreshCache();
 }
@@ -119,17 +122,17 @@ void PresetFlowSupport::applyPresetByIndex(int index) {
 void PresetFlowSupport::applyPresetData(const PerformancePreset& preset, bool fileBacked) {
     commitPreset(preset, fileBacked);
 
-    if (owner.recordingEngine.isRecording()
-        || owner.recordingEngine.getState() == devpiano::recording::RecordingState::countingIn) {
-        devpiano::recording::RecordedPreset recordedPreset { preset, owner.audioEngine.captureAcousticSnapshot() };
-        owner.recordingEngine.recordPresetChange(recordedPreset);
+    if (owner.getRecordingEngine().isRecording()
+        || owner.getRecordingEngine().getState() == devpiano::recording::RecordingState::countingIn) {
+        devpiano::recording::RecordedPreset recordedPreset { preset, owner.getAudioEngine().captureAcousticSnapshot() };
+        owner.getRecordingEngine().recordPresetChange(recordedPreset);
     }
 
     updateUiAfterCommit();
 }
 
 void PresetFlowSupport::restorePresetForStartup() {
-    const auto presetId = owner.appSettings.lastActivePresetId.trim();
+    const auto presetId = owner.getSettingsModel().lastActivePresetId.trim();
     refreshCache();
 
     if (presetId.isNotEmpty()) {
@@ -154,11 +157,11 @@ void PresetFlowSupport::applyStartupPresetData(const PerformancePreset& preset, 
     // Startup deliberately bypasses recording notifications and
     // updateUiAfterCommit() so restoring cannot enqueue a Settings save or
     // rewrite the source preset file.
-    auto startupPreset = presetWithAcousticWorkState(preset, owner.appSettings.getPerformanceSettingsView());
+    auto startupPreset = presetWithAcousticWorkState(preset, owner.getSettingsModel().getPerformanceSettingsView());
     if (!fileBacked) {
         // The built-in default must not overwrite persisted keyboard display
         // fields when no user preset exists.
-        const auto& display = owner.appSettings.keyboardDisplay;
+        const auto& display = owner.getSettingsModel().keyboardDisplay;
         startupPreset.colourMode = display.colourMode;
         startupPreset.noteDisplay = display.noteDisplay;
         startupPreset.fadeSpeed = display.fadeSpeed;
@@ -180,10 +183,10 @@ void PresetFlowSupport::applyRecordedPresetUi(const devpiano::recording::Recorde
     }
 
     // 1. KeyboardLayout
-    owner.keyboardMidiMapper.setLayout(preset.layout, false);
+    owner.getKeyboardMidiMapper().setLayout(preset.layout, false);
 
     // 2. ChannelMatrix
-    auto& s = owner.appSettings;
+    auto& s = owner.getSettingsModel();
     s.regionA = preset.layout.regionA;
     s.regionB = preset.layout.regionB;
     s.channelMatrix = preset.channelMatrix;
@@ -211,9 +214,9 @@ void PresetFlowSupport::applyRecordedPresetUi(const devpiano::recording::Recorde
     s.pianoResonance = acoustic.resonance;
     s.lidPosition = static_cast<SettingsModel::LidPosition>(acoustic.lidPosition);
     s.touchVelocityCurve = preset.touchVelocityCurve;
-    owner.keyboardMidiMapper.setTouchVelocityCurve(preset.touchVelocityCurve);
+    owner.getKeyboardMidiMapper().setTouchVelocityCurve(preset.touchVelocityCurve);
     s.unaCorda = acoustic.unaCorda;
-    owner.keyboardMidiMapper.setSoftPedalDown(acoustic.unaCorda, false);
+    owner.getKeyboardMidiMapper().setSoftPedalDown(acoustic.unaCorda, false);
     s.temperament = acoustic.temperament;
     s.referencePitchA4 = acoustic.referencePitchA4;
     s.soundPerspective = acoustic.soundPerspective;
@@ -231,12 +234,12 @@ void PresetFlowSupport::applyRecordedPresetUi(const devpiano::recording::Recorde
 }
 
 void PresetFlowSupport::commitPreset(const PerformancePreset& preset, bool fileBacked) {
-    auto& s = owner.appSettings;
+    auto& s = owner.getSettingsModel();
     currentPresetId = fileBacked ? preset.uuid : juce::String();
     s.lastActivePresetId = currentPresetId;
 
     // 1. KeyboardLayout
-    owner.keyboardMidiMapper.setLayout(preset.layout);
+    owner.getKeyboardMidiMapper().setLayout(preset.layout);
     s.regionA = preset.layout.regionA;
     s.regionB = preset.layout.regionB;
 
@@ -256,20 +259,20 @@ void PresetFlowSupport::commitPreset(const PerformancePreset& preset, bool fileB
 
     // 4. Acoustics
     applyAcousticSettingsToModel(preset, s);
-    owner.audioEngine.setPianoParameters(s.pianoBrightness, s.pianoHammerHardness, s.pianoResonance);
-    (void)owner.audioEngine.setHammerVoicing(s.hammerVoicing);
-    owner.audioEngine.setPianoTuning(s.stretchTuningEnabled, s.duplexResonance);
-    owner.audioEngine.setLidPosition(static_cast<AudioEngine::LidPosition>(s.lidPosition));
-    owner.keyboardMidiMapper.setTouchVelocityCurve(s.touchVelocityCurve);
-    owner.keyboardMidiMapper.setSoftPedalDown(s.unaCorda);
-    owner.audioEngine.setTemperament(s.temperament);
-    owner.audioEngine.setReferencePitchA4(s.referencePitchA4);
-    owner.audioEngine.setSoundPerspective(s.soundPerspective);
-    owner.audioEngine.setReverbSpace(s.reverbSpace);
-    owner.audioEngine.setReverbWet(s.reverbWet);
-    owner.audioEngine.setPedalNoiseLevel(s.pedalNoiseLevel);
-    owner.audioEngine.setFeltAgeingAmount(s.feltAgeingAmount);
-    owner.audioEngine.setInstrumentLayers(s.layers);
+    owner.getAudioEngine().setPianoParameters(s.pianoBrightness, s.pianoHammerHardness, s.pianoResonance);
+    (void)owner.getAudioEngine().setHammerVoicing(s.hammerVoicing);
+    owner.getAudioEngine().setPianoTuning(s.stretchTuningEnabled, s.duplexResonance);
+    owner.getAudioEngine().setLidPosition(static_cast<AudioEngine::LidPosition>(s.lidPosition));
+    owner.getKeyboardMidiMapper().setTouchVelocityCurve(s.touchVelocityCurve);
+    owner.getKeyboardMidiMapper().setSoftPedalDown(s.unaCorda);
+    owner.getAudioEngine().setTemperament(s.temperament);
+    owner.getAudioEngine().setReferencePitchA4(s.referencePitchA4);
+    owner.getAudioEngine().setSoundPerspective(s.soundPerspective);
+    owner.getAudioEngine().setReverbSpace(s.reverbSpace);
+    owner.getAudioEngine().setReverbWet(s.reverbWet);
+    owner.getAudioEngine().setPedalNoiseLevel(s.pedalNoiseLevel);
+    owner.getAudioEngine().setFeltAgeingAmount(s.feltAgeingAmount);
+    owner.getAudioEngine().setInstrumentLayers(s.layers);
 }
 
 void PresetFlowSupport::updateUiAfterCommit() {
@@ -285,19 +288,19 @@ PerformancePreset PresetFlowSupport::captureCurrentState(const juce::String& nam
     PerformancePreset preset;
     preset.uuid = uuid.isNotEmpty() ? uuid : juce::Uuid().toDashedString();
     preset.name = name;
-    preset.layout = owner.keyboardMidiMapper.getLayout();
+    preset.layout = owner.getKeyboardMidiMapper().getLayout();
     preset.layout.name = name; // Override layout name to match preset name
-    preset.channelMatrix = owner.appSettings.channelMatrix;
-    preset.keySignature = owner.appSettings.keySignature;
-    preset.midiTranspose = owner.appSettings.midiTranspose;
-    preset.colourMode = owner.appSettings.keyboardDisplay.colourMode;
-    preset.noteDisplay = owner.appSettings.keyboardDisplay.noteDisplay;
-    preset.fadeSpeed = owner.appSettings.keyboardDisplay.fadeSpeed;
+    preset.channelMatrix = owner.getSettingsModel().channelMatrix;
+    preset.keySignature = owner.getSettingsModel().keySignature;
+    preset.midiTranspose = owner.getSettingsModel().midiTranspose;
+    preset.colourMode = owner.getSettingsModel().keyboardDisplay.colourMode;
+    preset.noteDisplay = owner.getSettingsModel().keyboardDisplay.noteDisplay;
+    preset.fadeSpeed = owner.getSettingsModel().keyboardDisplay.fadeSpeed;
     preset.previewAlpha = 0.0f;
-    preset.customKeyLabels = owner.appSettings.keyboardDisplay.customKeyLabels;
-    preset.customKeyColours = owner.appSettings.keyboardDisplay.customKeyColours;
-    applyAcousticSettingsToPreset(preset, owner.appSettings.getPerformanceSettingsView());
-    preset.unaCorda = owner.keyboardMidiMapper.isSoftPedalDown();
+    preset.customKeyLabels = owner.getSettingsModel().keyboardDisplay.customKeyLabels;
+    preset.customKeyColours = owner.getSettingsModel().keyboardDisplay.customKeyColours;
+    applyAcousticSettingsToPreset(preset, owner.getSettingsModel().getPerformanceSettingsView());
+    preset.unaCorda = owner.getKeyboardMidiMapper().isSoftPedalDown();
     return preset;
 }
 
@@ -332,7 +335,7 @@ void PresetFlowSupport::handleSaveAsNewPreset() {
         .title = TRANS("Save as New Preset"),
         .labelText = TRANS("Preset Name:"),
         .initialValue = {},
-        .componentToCentreAround = &owner,
+        .componentToCentreAround = &owner.getUiComponent(),
         .onComplete =
             [this](std::optional<juce::String> nameOpt) {
                 if (!nameOpt.has_value()) {
@@ -352,7 +355,7 @@ void PresetFlowSupport::handleSaveAsNewPreset() {
                                        .replace("{0}", rawName),
                         .okLabel = TRANS("Overwrite"),
                         .cancelLabel = TRANS("Cancel"),
-                        .componentToCentreAround = &owner,
+                        .componentToCentreAround = &owner.getUiComponent(),
                         .onComplete =
                             [this, rawName, file](bool overwrite) {
                                 if (overwrite) {
@@ -375,7 +378,7 @@ void PresetFlowSupport::savePresetFromCurrentState(const juce::String& name, con
         DP_LOG_INFO("[Preset] saved: " + file.getFullPathName() + " (UUID: " + preset.uuid + ")");
         refreshCache();
         currentPresetId = preset.uuid;
-        owner.appSettings.lastActivePresetId = currentPresetId;
+        owner.getSettingsModel().lastActivePresetId = currentPresetId;
         updateUiAfterCommit();
         owner.showStatusMessage(TRANS("Saved preset: {0}").replace("{0}", preset.name), 2500);
     } else {
@@ -403,7 +406,7 @@ void PresetFlowSupport::handleRenamePreset() {
         .title = TRANS("Rename Preset"),
         .labelText = TRANS("Preset Name:"),
         .initialValue = oldName,
-        .componentToCentreAround = &owner,
+        .componentToCentreAround = &owner.getUiComponent(),
         .onComplete =
             [this, oldName, presetUuid, oldFile](std::optional<juce::String> nameOpt) {
                 if (!nameOpt.has_value()) {
@@ -423,7 +426,7 @@ void PresetFlowSupport::handleRenamePreset() {
                         // Renaming a selected-but-not-current preset must not
                         // rebind the active session to the renamed identity.
                         if (currentPresetId == presetUuid) {
-                            owner.appSettings.lastActivePresetId = currentPresetId;
+                            owner.getSettingsModel().lastActivePresetId = currentPresetId;
                         }
                         refreshCache(true);
                         updateUiAfterCommit();
@@ -440,7 +443,7 @@ void PresetFlowSupport::handleRenamePreset() {
                                        .replace("{0}", newName),
                         .okLabel = TRANS("Overwrite"),
                         .cancelLabel = TRANS("Cancel"),
-                        .componentToCentreAround = &owner,
+                        .componentToCentreAround = &owner.getUiComponent(),
                         .onComplete =
                             [executeRename](bool overwrite) {
                                 if (overwrite) {
@@ -474,7 +477,7 @@ void PresetFlowSupport::handleDeletePreset() {
         .message = TRANS("Delete preset \"{0}\"? This cannot be undone.").replace("{0}", name),
         .okLabel = TRANS("Delete"),
         .cancelLabel = TRANS("Cancel"),
-        .componentToCentreAround = &owner,
+        .componentToCentreAround = &owner.getUiComponent(),
         .onComplete =
             [this, name, uuid](bool confirmed) {
                 if (!confirmed) {
@@ -536,7 +539,7 @@ void PresetFlowSupport::handleImportPresetFile(const juce::File& file) {
                            .replace("{0}", loaded->name),
             .okLabel = TRANS("Overwrite"),
             .cancelLabel = TRANS("Cancel"),
-            .componentToCentreAround = &owner,
+            .componentToCentreAround = &owner.getUiComponent(),
             .onComplete =
                 [importAction = std::move(performImport)](bool confirmed) {
                     if (confirmed) {

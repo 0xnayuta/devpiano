@@ -569,6 +569,23 @@ CustomKeyboard& MainComponent::getCustomKeyboard() {
     return *fallbackKeyboard;
 }
 
+devpiano::layout::PresetFlowSupport& MainComponent::getPresetFlowSupport() {
+    jassert(presetFlowSupport != nullptr);
+    return *presetFlowSupport;
+}
+
+void MainComponent::closePluginEditorWindowForAsyncClose() {
+    if (pluginOperationController != nullptr) {
+        pluginOperationController->closePluginEditorWindow();
+    }
+}
+
+void MainComponent::requestPluginEditorWindowClosedAsync() {
+    if (pluginOperationController != nullptr) {
+        pluginOperationController->requestEditorWindowClosedAsync();
+    }
+}
+
 void MainComponent::setKeyboardViewPosition(int midiNote, int pixelOffset) {
     auto* viewport = viewHost.find<KeyboardViewport>("custom-keyboard");
     if (viewport == nullptr) {

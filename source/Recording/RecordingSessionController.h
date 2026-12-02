@@ -9,10 +9,10 @@
 
 #include "Recording/PerformanceFile.h"
 #include "Recording/RecordingEngine.h"
+#include "Recording/RecordingSessionHost.h"
 #include "UI/RecordingTypes.h"
 
 class AudioEngine;
-class MainComponent;
 struct SettingsModel;
 class WavExportTask;
 
@@ -77,21 +77,18 @@ public:
         }
 
         bool openFromFile(const juce::File& file) {
-            auto newTake = loadPerformanceFile(file);
-            if (!newTake.has_value() || newTake->isEmpty()) {
+            auto loaded = loadPerformanceFileWithMetadata(file);
+            if (!loaded.has_value() || loaded->take.isEmpty()) {
                 return false;
             }
-            auto metadata = loadPerformanceFileMetadata(file);
-            if (!metadata.has_value()) {
-                return false;
+            auto metadata = std::move(loaded->metadata);
+            if (metadata.title.isEmpty()) {
+                metadata.title = file.getFileNameWithoutExtension();
             }
-            if (metadata->title.isEmpty()) {
-                metadata->title = file.getFileNameWithoutExtension();
-            }
-            take = std::move(*newTake);
+            take = std::move(loaded->take);
             canExportMidi = false;
             currentPerformanceFile = file;
-            currentMetadata = std::move(*metadata);
+            currentMetadata = std::move(metadata);
             ++takeGeneration;
             return true;
         }
@@ -138,7 +135,7 @@ public:
         bool enabled = false;
     };
 
-    RecordingSessionController(MainComponent& owner, RecordingEngine& recordingEngine, AudioEngine& audioEngine,
+    RecordingSessionController(RecordingSessionHost& owner, RecordingEngine& recordingEngine, AudioEngine& audioEngine,
                                SettingsModel& appSettings);
     ~RecordingSessionController();
 
@@ -207,7 +204,7 @@ private:
     bool commitOpenedPerformanceFile(const juce::File& file);
     void startPlaybackAfterTakeCommitted();
 
-    MainComponent& owner;
+    RecordingSessionHost& owner;
     RecordingEngine& recordingEngine;
     AudioEngine& audioEngine;
     SettingsModel& appSettings;

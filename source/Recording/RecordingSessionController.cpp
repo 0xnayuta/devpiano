@@ -9,9 +9,9 @@
 #include "Diagnostics/Log.h"
 #include "Export/ExportFlowSupport.h"
 #include "Export/WavExportTask.h"
+#include "Input/KeyboardMidiMapper.h"
 
 #include "Layout/PresetFlowSupport.h"
-#include "MainComponent.h"
 #include "Plugin/PluginHost.h"
 #include "Recording/MidiFileExporter.h"
 #include "Recording/MidiFileImporter.h"
@@ -27,8 +27,9 @@ constexpr std::size_t defaultRecordingEventsPerSecond = 100;
 constexpr std::size_t defaultRecordingCapacitySeconds = 1800;
 } // namespace
 
-RecordingSessionController::RecordingSessionController(MainComponent& ownerIn, RecordingEngine& recordingEngineIn,
-                                                       AudioEngine& audioEngineIn, SettingsModel& appSettingsIn)
+RecordingSessionController::RecordingSessionController(RecordingSessionHost& ownerIn,
+                                                       RecordingEngine& recordingEngineIn, AudioEngine& audioEngineIn,
+                                                       SettingsModel& appSettingsIn)
     : owner(ownerIn)
     , recordingEngine(recordingEngineIn)
     , audioEngine(audioEngineIn)
@@ -67,7 +68,7 @@ void RecordingSessionController::handleRecordClicked() {
         const auto beatsPerBar = devpiano::core::getTimeSignatureNumerator(audioEngine.getMetronomeTimeSignature());
         countInRemainingBeats = barCount * beatsPerBar;
 
-        owner.runPluginActionWithAudioDeviceRebuild([this](const MainComponent::RuntimeAudioConfig& config) {
+        owner.runPluginActionWithAudioDeviceRebuild([this](const devpiano::audio::RuntimeAudioConfig& config) {
             recordingEngine.reserveEvents(defaultRecordingEventsPerSecond * defaultRecordingCapacitySeconds);
             recordingEngine.armRecording(config.sampleRate);
             recordInitialPresetSnapshot();
@@ -109,7 +110,7 @@ void RecordingSessionController::handlePlayClicked() {
         recordingSession.state = ui::RecordingState::playing;
         break;
     case RecordingFlowCommand::pausePlayback: {
-        owner.runPluginActionWithAudioDeviceRebuild([this](const MainComponent::RuntimeAudioConfig& config) {
+        owner.runPluginActionWithAudioDeviceRebuild([this](const devpiano::audio::RuntimeAudioConfig& config) {
             recordingEngine.applyPendingTransportCommandsQuiescent();
             recordingEngine.pausePlayback();
             const auto sampleRateRatio = recordingSession.take.sampleRate > 0.0 && config.sampleRate > 0.0
@@ -147,12 +148,12 @@ void RecordingSessionController::handlePlayClicked() {
     }
     case RecordingFlowCommand::pauseRecording:
         owner.runPluginActionWithAudioDeviceRebuild(
-            [this](const MainComponent::RuntimeAudioConfig&) { recordingEngine.pauseRecording(); });
+            [this](const devpiano::audio::RuntimeAudioConfig&) { recordingEngine.pauseRecording(); });
         recordingSession.state = ui::RecordingState::recordingPaused;
         break;
     case RecordingFlowCommand::resumeRecording:
         owner.runPluginActionWithAudioDeviceRebuild(
-            [this](const MainComponent::RuntimeAudioConfig&) { recordingEngine.resumeRecording(); });
+            [this](const devpiano::audio::RuntimeAudioConfig&) { recordingEngine.resumeRecording(); });
         recordingSession.state = ui::RecordingState::recording;
         break;
     // 其余命令在此函数中无副作用（none 已提前返回；startRecording /
@@ -185,7 +186,7 @@ void RecordingSessionController::handleStopClicked() {
             .title = TRANS("Song Information"),
             .initialTitle = recordingSession.currentMetadata.title,
             .initialNotes = recordingSession.currentMetadata.notes,
-            .componentToCentreAround = &owner,
+            .componentToCentreAround = &owner.getUiComponent(),
             .onComplete =
                 [this, expectedGeneration,
                  aliveFlag = aliveFlag_](std::optional<devpiano::ui::jive::JiveModalDialog::MetadataResult> result) {
@@ -327,8 +328,8 @@ void RecordingSessionController::handleExportWavClicked() {
             });
 
             // Phase 2: Launch asynchronous background export task
-            activeWavExportTask
-                = std::make_unique<WavExportTask>(std::move(take), file, options, std::move(offlinePlugin), &owner);
+            activeWavExportTask = std::make_unique<WavExportTask>(std::move(take), file, options,
+                                                                  std::move(offlinePlugin), &owner.getUiComponent());
             activeWavExportTask->startAsync([this, aliveFlag, file](bool ok, const juce::String& errorMsg) {
                 if (!*aliveFlag) {
                     return;
@@ -548,7 +549,7 @@ void RecordingSessionController::startInternalRecording(std::size_t expectedEven
     const auto capacity = expectedEventCapacity > 0 ? expectedEventCapacity
                                                     : defaultRecordingEventsPerSecond * defaultRecordingCapacitySeconds;
 
-    owner.runPluginActionWithAudioDeviceRebuild([this, capacity](const MainComponent::RuntimeAudioConfig& config) {
+    owner.runPluginActionWithAudioDeviceRebuild([this, capacity](const devpiano::audio::RuntimeAudioConfig& config) {
         recordingEngine.clear();
         recordingEngine.reserveEvents(capacity);
         recordingEngine.startRecording(config.sampleRate);
@@ -561,8 +562,8 @@ void RecordingSessionController::startInternalRecording(std::size_t expectedEven
 
 void RecordingSessionController::recordInitialPresetSnapshot() {
     RecordedPreset snapshot;
-    snapshot.preset = owner.presetFlowSupport->captureCurrentState(owner.keyboardMidiMapper.getLayout().name,
-                                                                   owner.presetFlowSupport->getCurrentPresetId());
+    snapshot.preset = owner.getPresetFlowSupport().captureCurrentState(
+        owner.getKeyboardMidiMapper().getLayout().name, owner.getPresetFlowSupport().getCurrentPresetId());
     snapshot.acoustic = audioEngine.captureAcousticSnapshot();
     recordingEngine.recordPresetChange(snapshot);
 }
@@ -571,7 +572,7 @@ RecordingTake RecordingSessionController::stopInternalRecording() {
     RecordingTake take;
 
     owner.runPluginActionWithAudioDeviceRebuild(
-        [this, &take](const MainComponent::RuntimeAudioConfig&) { take = recordingEngine.stopRecording(); });
+        [this, &take](const devpiano::audio::RuntimeAudioConfig&) { take = recordingEngine.stopRecording(); });
 
     DP_LOG_INFO("[Recording] Internal recording stopped; events=" + juce::String(static_cast<int>(take.events.size()))
                 + ", dropped=" + juce::String(static_cast<int>(recordingEngine.getDroppedEventCount())));
@@ -589,7 +590,7 @@ void RecordingSessionController::startInternalPlayback(const RecordingTake& take
     pausedPlaybackCursor.reset();
 
     owner.runPluginActionWithAudioDeviceRebuild(
-        [this, &take, resumeFromTakeSamples, pausedCursor](const MainComponent::RuntimeAudioConfig& config) {
+        [this, &take, resumeFromTakeSamples, pausedCursor](const devpiano::audio::RuntimeAudioConfig& config) {
             if (pausedCursor.has_value() && pausedCursor->combinedRatio > 0.0) {
                 const auto sampleRateRatio
                     = (take.sampleRate > 0.0 && config.sampleRate > 0.0) ? config.sampleRate / take.sampleRate : 1.0;
@@ -784,7 +785,7 @@ void RecordingSessionController::handleSongInfoClicked() {
         .title = TRANS("Song Information"),
         .initialTitle = recordingSession.currentMetadata.title,
         .initialNotes = recordingSession.currentMetadata.notes,
-        .componentToCentreAround = &owner,
+        .componentToCentreAround = &owner.getUiComponent(),
         .onComplete =
             [this, expectedGeneration,
              aliveFlag = aliveFlag_](std::optional<devpiano::ui::jive::JiveModalDialog::MetadataResult> result) {
@@ -874,15 +875,16 @@ bool RecordingSessionController::cancelCountIn(bool notifyUser) {
     bool audioWon = false;
     bool disarmed = false;
 
-    owner.runPluginActionWithAudioDeviceRebuild([this, &audioWon, &disarmed](const MainComponent::RuntimeAudioConfig&) {
-        if (recordingEngine.getState() == RecordingState::recording) {
-            audioWon = true;
-        } else {
-            recordingEngine.cancelArmedRecording();
-            audioEngine.getMetronomeProcessor().cancelCountIn();
-            disarmed = true;
-        }
-    });
+    owner.runPluginActionWithAudioDeviceRebuild(
+        [this, &audioWon, &disarmed](const devpiano::audio::RuntimeAudioConfig&) {
+            if (recordingEngine.getState() == RecordingState::recording) {
+                audioWon = true;
+            } else {
+                recordingEngine.cancelArmedRecording();
+                audioEngine.getMetronomeProcessor().cancelCountIn();
+                disarmed = true;
+            }
+        });
 
     if (audioWon) {
         syncAudioRecordingStartIfNeeded();

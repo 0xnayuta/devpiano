@@ -89,11 +89,12 @@ MainComponent::MainComponent() {
             presetFlowSupport->autoSaveCurrentPreset();
         }
     });
-    presetFlowSupport = std::make_unique<devpiano::layout::PresetFlowSupport>(*this);
+    presetFlowSupport
+        = std::make_unique<devpiano::layout::PresetFlowSupport>(static_cast<devpiano::layout::PresetFlowHost&>(*this));
     recordingSessionController = std::make_unique<devpiano::recording::RecordingSessionController>(
-        *this, recordingEngine, audioEngine, appSettings);
-    pluginOperationController
-        = std::make_unique<devpiano::plugin::PluginOperationController>(*this, pluginHost, appSettings);
+        static_cast<devpiano::recording::RecordingSessionHost&>(*this), recordingEngine, audioEngine, appSettings);
+    pluginOperationController = std::make_unique<devpiano::plugin::PluginOperationController>(
+        static_cast<devpiano::plugin::PluginOperationHost&>(*this), pluginHost, appSettings);
     settingsWindowManager = std::make_unique<devpiano::settings::SettingsWindowManager>();
 
     initialiseUi();
