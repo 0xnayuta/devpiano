@@ -1901,6 +1901,38 @@ public:
             }
             expectEquals(targetNotes, 32);
         }
+
+        beginTest("seek restore uses the nearest checkpoint and suppresses default controller bursts");
+        {
+            constexpr std::int64_t lengthSamples = 60000;
+            RecordingTake take;
+            take.sampleRate = 48000.0;
+            take.lengthSamples = lengthSamples;
+            for (int channel = 1; channel <= 16; ++channel) {
+                for (int controller = 1; controller < 120; ++controller) {
+                    for (int repeat = 0; repeat < 3; ++repeat) {
+                        const auto timestamp = static_cast<std::int64_t>(
+                            ((channel - 1) * 119 * 3 + (controller - 1) * 3 + repeat) % lengthSamples);
+                        take.events.push_back({ timestamp, PerformanceEventType::midi, 0,
+                                                RecordingEventSource::playback,
+                                                juce::MidiMessage::controllerEvent(channel, controller, 0) });
+                    }
+                }
+            }
+
+            RecordingEngine engine;
+            engine.startPlayback(take, 48000.0);
+            engine.requestPlaybackSeek(5000);
+            juce::MidiBuffer midi;
+            static_cast<void>(engine.applyPendingTransportCommands(midi));
+            midi.clear();
+            engine.renderPlaybackBlock(midi, 5000, 512);
+
+            expect(engine.getLastPlaybackRestoreScannedEventCount() <= 2048,
+                   "AUDIT-005:PERF-004 seek restore must scan only the checkpoint tail");
+            expect(engine.getLastPlaybackRestoreEmittedEventCount() <= 128,
+                   "AUDIT-005:PERF-004 sparse restore must not emit every default controller");
+        }
     }
 };
 

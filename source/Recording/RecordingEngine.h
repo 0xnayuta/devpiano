@@ -141,11 +141,19 @@ public:
     [[nodiscard]] const RecordedPreset* getPlaybackPreset(std::uint32_t presetId) const noexcept;
     [[nodiscard]] const std::vector<ScheduledPresetChange>& getScheduledPresetChanges() const noexcept;
     [[nodiscard]] std::size_t getPlaybackMidiCapacityBytes() const noexcept;
+    [[nodiscard]] std::size_t getLastPlaybackRestoreScannedEventCount() const noexcept;
+    [[nodiscard]] std::size_t getLastPlaybackRestoreEmittedEventCount() const noexcept;
     [[nodiscard]] std::size_t consumePresetNotificationCoalescedCount() noexcept;
 
 private:
+    static constexpr std::uint32_t noPreset = std::numeric_limits<std::uint32_t>::max();
+
     struct PlaybackChannelState {
-        std::array<std::int16_t, 128> controllers;
+        PlaybackChannelState() noexcept {
+            controllers.fill(-1);
+        }
+
+        std::array<std::int16_t, 128> controllers {};
         int bankMsb = 0;
         int bankLsb = 0;
         int programBankMsb = 0;
@@ -153,6 +161,15 @@ private:
         int program = 0;
         int pitch = 8192;
         int pressure = 0;
+        bool hasState = false;
+    };
+
+    static constexpr std::size_t playbackStateCheckpointInterval = 2048;
+
+    struct PlaybackStateCheckpoint {
+        std::size_t eventIndex = 0;
+        std::uint32_t presetId = noPreset;
+        std::array<PlaybackChannelState, 16> channels {};
     };
 
     struct ScaledLoopRange {
@@ -168,6 +185,9 @@ private:
     [[nodiscard]] bool readPendingSpeedChange(double& newSpeed, std::uint32_t& sequence) const noexcept;
     [[nodiscard]] bool readPendingStop(std::uint32_t& sequence) const noexcept;
     void resetPlaybackEventCursor(std::int64_t positionSamples, double combinedRatio) noexcept;
+    static void applyPlaybackEventToChannelState(std::array<PlaybackChannelState, 16>& state,
+                                                 const PerformanceEvent& event) noexcept;
+    void buildPlaybackChannelStateCheckpoints();
     void renderPlaybackEventsInRange(juce::MidiBuffer& midiBuffer, std::int64_t rangeStartSamples,
                                      std::int64_t rangeEndSamples, int segmentOffset, int numSamples,
                                      double combinedRatio);
@@ -218,22 +238,21 @@ private:
     bool playbackCleanupPending = false;
     bool playbackCleanupDelivered = false;
     bool playbackStateRestorePending = false;
-    std::array<PlaybackChannelState, 16> restoredChannelState;
-    std::size_t restoredStateEventIndex = std::numeric_limits<std::size_t>::max();
+    std::vector<PlaybackStateCheckpoint> playbackStateCheckpoints;
 
     std::size_t playbackEventIndex { 0 };
     ScaledLoopRange lastRenderedLoopRange;
     bool hasRenderedPlaybackBlock = false;
     bool loopWrapPending = false;
-    static constexpr auto noPreset = std::numeric_limits<std::uint32_t>::max();
     std::vector<ScheduledPresetChange> scheduledPresetChanges;
     std::size_t playbackMidiCapacityBytes = 131072;
+    std::size_t lastPlaybackRestoreScannedEventCount = 0;
+    std::size_t lastPlaybackRestoreEmittedEventCount = 0;
     std::atomic<std::uint32_t> pendingPresetNotification { noPreset };
     std::atomic<std::size_t> presetNotificationCoalescedCount { 0 };
     std::size_t renderedMidiEventCount = 0;
     int lastRenderedMidiSample = 0;
     devpiano::audio::RealtimeQueue<std::uint32_t, 1024> recordedPresetQueue;
-    std::uint32_t restoredPresetId = noPreset;
 
     // Per-channel pitch bend EMA state for playback zipper-noise reduction.
     // Indexed by MIDI channel (0-15). Initialised to 8192.0f (center) in

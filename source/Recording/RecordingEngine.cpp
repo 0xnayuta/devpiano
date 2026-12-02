@@ -220,7 +220,7 @@ void RecordingEngine::clear() {
     playbackCleanupPending = false;
     playbackCleanupDelivered = false;
     playbackStateRestorePending = false;
-    restoredStateEventIndex = std::numeric_limits<std::size_t>::max();
+    playbackStateCheckpoints.clear();
     recordingSampleFraction = 0.0L;
     capturedNotes = {};
     capturedPedals = {};
@@ -445,7 +445,7 @@ void RecordingEngine::startPlayback(const RecordingTake& take, double currentSam
     playbackSampleFraction = 0.0L;
     playbackCleanupPending = false;
     playbackCleanupDelivered = false;
-    restoredStateEventIndex = std::numeric_limits<std::size_t>::max();
+    buildPlaybackChannelStateCheckpoints();
     const auto activeSpeed = targetSpeedMultiplier.load(std::memory_order_relaxed);
     effectiveSpeedMultiplier.store(activeSpeed, std::memory_order_relaxed);
 
@@ -484,7 +484,6 @@ void RecordingEngine::startPlayback(const RecordingTake& take, double currentSam
         }
     }
     playbackMidiCapacityBytes = std::max<std::size_t>(131072, midiBytes * 2 + presetEventCount * 288 + 98304);
-    restoredPresetId = noPreset;
 
     smoothedPitchBend.fill(8192.0f);
     state.store(RecordingState::playing, std::memory_order_release);
@@ -1049,6 +1048,14 @@ std::size_t RecordingEngine::getPlaybackMidiCapacityBytes() const noexcept {
     return playbackMidiCapacityBytes;
 }
 
+std::size_t RecordingEngine::getLastPlaybackRestoreScannedEventCount() const noexcept {
+    return lastPlaybackRestoreScannedEventCount;
+}
+
+std::size_t RecordingEngine::getLastPlaybackRestoreEmittedEventCount() const noexcept {
+    return lastPlaybackRestoreEmittedEventCount;
+}
+
 std::size_t RecordingEngine::consumePresetNotificationCoalescedCount() noexcept {
     return presetNotificationCoalescedCount.exchange(0, std::memory_order_acq_rel);
 }
@@ -1124,69 +1131,131 @@ bool RecordingEngine::tryGetScaledLoopRange(double combinedRatio, ScaledLoopRang
     return true;
 }
 
-void RecordingEngine::restorePlaybackChannelState(juce::MidiBuffer& midiBuffer, int sampleOffset) {
-    if (restoredStateEventIndex != playbackEventIndex) {
-        restoredChannelState = {};
-        for (auto& channel : restoredChannelState) {
-            channel.controllers.fill(-1);
-        }
-        restoredPresetId = noPreset;
-        for (std::size_t index = 0; index < playbackEventIndex; ++index) {
-            const auto& event = playbackTake.events[index];
-            if (event.type == PerformanceEventType::presetChange) {
-                restoredPresetId = event.presetId;
-                continue;
-            }
-            const auto& message = event.message;
-            const auto channel = message.getChannel() - 1;
-            if (channel < 0 || channel >= 16) {
-                continue;
-            }
-            auto& snapshot = restoredChannelState[static_cast<std::size_t>(channel)];
-            if (message.isController()) {
-                const auto controller = message.getControllerNumber();
-                const auto value = message.getControllerValue();
-                if (controller == 0) {
-                    snapshot.bankMsb = value;
-                } else if (controller == 32) {
-                    snapshot.bankLsb = value;
-                } else if (controller == 121) {
-                    snapshot.controllers.fill(-1);
-                    snapshot.pitch = 8192;
-                    snapshot.pressure = 0;
-                } else if (controller == 120 || controller == 123) {
-                    snapshot.controllers[64] = 0;
-                    snapshot.controllers[66] = 0;
-                    if (controller == 120) {
-                        snapshot.controllers[67] = 0;
-                    }
-                } else if (controller < 120) {
-                    snapshot.controllers[static_cast<std::size_t>(controller)] = static_cast<std::int16_t>(value);
-                }
-            } else if (message.isProgramChange()) {
-                snapshot.program = message.getProgramChangeNumber();
-                snapshot.programBankMsb = snapshot.bankMsb;
-                snapshot.programBankLsb = snapshot.bankLsb;
-            } else if (message.isPitchWheel()) {
-                snapshot.pitch = message.getPitchWheelValue();
-            } else if (message.isChannelPressure()) {
-                snapshot.pressure = message.getChannelPressureValue();
-            }
-        }
-        restoredStateEventIndex = playbackEventIndex;
+void RecordingEngine::applyPlaybackEventToChannelState(std::array<PlaybackChannelState, 16>& state,
+                                                       const PerformanceEvent& event) noexcept {
+    if (event.type != PerformanceEventType::midi) {
+        return;
     }
+    const auto& message = event.message;
+    const auto channel = message.getChannel() - 1;
+    if (channel < 0 || channel >= 16) {
+        return;
+    }
+    auto& snapshot = state[static_cast<std::size_t>(channel)];
+    snapshot.hasState = true;
+    if (message.isController()) {
+        const auto controller = message.getControllerNumber();
+        const auto value = message.getControllerValue();
+        if (controller == 0) {
+            snapshot.bankMsb = value;
+        } else if (controller == 32) {
+            snapshot.bankLsb = value;
+        } else if (controller == 121) {
+            snapshot.controllers.fill(-1);
+            snapshot.pitch = 8192;
+            snapshot.pressure = 0;
+        } else if (controller == 120 || controller == 123) {
+            snapshot.controllers[64] = 0;
+            snapshot.controllers[66] = 0;
+            if (controller == 120) {
+                snapshot.controllers[67] = 0;
+            }
+        } else if (controller < 120) {
+            snapshot.controllers[static_cast<std::size_t>(controller)] = static_cast<std::int16_t>(value);
+        }
+    } else if (message.isProgramChange()) {
+        snapshot.program = message.getProgramChangeNumber();
+        snapshot.programBankMsb = snapshot.bankMsb;
+        snapshot.programBankLsb = snapshot.bankLsb;
+    } else if (message.isPitchWheel()) {
+        snapshot.pitch = message.getPitchWheelValue();
+    } else if (message.isChannelPressure()) {
+        snapshot.pressure = message.getChannelPressureValue();
+    }
+}
+
+void RecordingEngine::buildPlaybackChannelStateCheckpoints() {
+    playbackStateCheckpoints.clear();
+    const auto events = playbackTake.events.size();
+    playbackStateCheckpoints.reserve(events / playbackStateCheckpointInterval + 2);
+
+    std::array<PlaybackChannelState, 16> channelState {};
+    std::uint32_t presetId = noPreset;
+    const auto pushCheckpoint
+        = [&](std::size_t eventIndex) { playbackStateCheckpoints.push_back({ eventIndex, presetId, channelState }); };
+    pushCheckpoint(0);
+    for (std::size_t index = 0; index < events; ++index) {
+        const auto& event = playbackTake.events[index];
+        if (event.type == PerformanceEventType::presetChange) {
+            presetId = event.presetId;
+        } else {
+            applyPlaybackEventToChannelState(channelState, event);
+        }
+        if ((index + 1) % playbackStateCheckpointInterval == 0) {
+            pushCheckpoint(index + 1);
+        }
+    }
+}
+
+void RecordingEngine::restorePlaybackChannelState(juce::MidiBuffer& midiBuffer, int sampleOffset) {
+    std::array<PlaybackChannelState, 16> channelState {};
+    std::uint32_t restoredPresetId = noPreset;
+    std::size_t startIndex = 0;
+
+    if (!playbackStateCheckpoints.empty()) {
+        const auto it
+            = std::upper_bound(playbackStateCheckpoints.begin(), playbackStateCheckpoints.end(), playbackEventIndex,
+                               [](std::size_t index, const auto& checkpoint) { return index < checkpoint.eventIndex; });
+        if (it != playbackStateCheckpoints.begin()) {
+            const auto& checkpoint = *std::prev(it);
+            channelState = checkpoint.channels;
+            restoredPresetId = checkpoint.presetId;
+            startIndex = checkpoint.eventIndex;
+        }
+    }
+
+    const auto scanStartIndex = startIndex;
+    for (; startIndex < playbackEventIndex && startIndex < playbackTake.events.size(); ++startIndex) {
+        const auto& event = playbackTake.events[startIndex];
+        if (event.type == PerformanceEventType::presetChange) {
+            restoredPresetId = event.presetId;
+        } else {
+            applyPlaybackEventToChannelState(channelState, event);
+        }
+    }
+    lastPlaybackRestoreScannedEventCount = playbackEventIndex - scanStartIndex;
+    const auto emittedBefore = midiBuffer.getNumEvents();
+
     if (restoredPresetId != noPreset) {
         schedulePresetChange(restoredPresetId, sampleOffset, renderedMidiEventCount);
     }
-    for (std::size_t index = 0; index < restoredChannelState.size(); ++index) {
+
+    // Reset every channel first so stale controllers from the previous seek
+    // position cannot leak into the restored state. Only channels touched by
+    // the take then emit non-default values; this keeps the common seek burst
+    // far below the previous 16 x ~125 controller events.
+    for (std::size_t index = 0; index < channelState.size(); ++index) {
         const auto channel = static_cast<int>(index) + 1;
-        const auto& snapshot = restoredChannelState[index];
         appendPlaybackMidi(midiBuffer, juce::MidiMessage::controllerEvent(channel, 121, 0), sampleOffset);
-        appendPlaybackMidi(midiBuffer, juce::MidiMessage::controllerEvent(channel, 0, snapshot.programBankMsb),
-                           sampleOffset);
-        appendPlaybackMidi(midiBuffer, juce::MidiMessage::controllerEvent(channel, 32, snapshot.programBankLsb),
-                           sampleOffset);
-        appendPlaybackMidi(midiBuffer, juce::MidiMessage::programChange(channel, snapshot.program), sampleOffset);
+        appendPlaybackMidi(midiBuffer, juce::MidiMessage::programChange(channel, 0), sampleOffset);
+        appendPlaybackMidi(midiBuffer, juce::MidiMessage::pitchWheel(channel, 8192), sampleOffset);
+        appendPlaybackMidi(midiBuffer, juce::MidiMessage::channelPressureChange(channel, 0), sampleOffset);
+        smoothedPitchBend[index] = 8192.0f;
+    }
+
+    for (std::size_t index = 0; index < channelState.size(); ++index) {
+        const auto& snapshot = channelState[index];
+        if (!snapshot.hasState) {
+            continue;
+        }
+        const auto channel = static_cast<int>(index) + 1;
+        if (snapshot.program != 0 || snapshot.programBankMsb != 0 || snapshot.programBankLsb != 0) {
+            appendPlaybackMidi(midiBuffer, juce::MidiMessage::controllerEvent(channel, 0, snapshot.programBankMsb),
+                               sampleOffset);
+            appendPlaybackMidi(midiBuffer, juce::MidiMessage::controllerEvent(channel, 32, snapshot.programBankLsb),
+                               sampleOffset);
+            appendPlaybackMidi(midiBuffer, juce::MidiMessage::programChange(channel, snapshot.program), sampleOffset);
+        }
         if (snapshot.bankMsb != snapshot.programBankMsb) {
             appendPlaybackMidi(midiBuffer, juce::MidiMessage::controllerEvent(channel, 0, snapshot.bankMsb),
                                sampleOffset);
@@ -1196,19 +1265,24 @@ void RecordingEngine::restorePlaybackChannelState(juce::MidiBuffer& midiBuffer, 
                                sampleOffset);
         }
         for (std::size_t controller = 1; controller < 120; ++controller) {
-            if (controller != 32 && snapshot.controllers[controller] >= 0) {
+            if (controller != 32 && snapshot.controllers[controller] > 0) {
                 appendPlaybackMidi(midiBuffer,
                                    juce::MidiMessage::controllerEvent(channel, static_cast<int>(controller),
                                                                       snapshot.controllers[controller]),
                                    sampleOffset);
             }
         }
-        appendPlaybackMidi(midiBuffer, juce::MidiMessage::pitchWheel(channel, snapshot.pitch), sampleOffset);
-        appendPlaybackMidi(midiBuffer, juce::MidiMessage::channelPressureChange(channel, snapshot.pressure),
-                           sampleOffset);
-        smoothedPitchBend[index] = static_cast<float>(snapshot.pitch);
+        if (snapshot.pitch != 8192) {
+            appendPlaybackMidi(midiBuffer, juce::MidiMessage::pitchWheel(channel, snapshot.pitch), sampleOffset);
+            smoothedPitchBend[index] = static_cast<float>(snapshot.pitch);
+        }
+        if (snapshot.pressure != 0) {
+            appendPlaybackMidi(midiBuffer, juce::MidiMessage::channelPressureChange(channel, snapshot.pressure),
+                               sampleOffset);
+        }
     }
     renderedMidiEventCount = static_cast<std::size_t>(midiBuffer.getNumEvents());
+    lastPlaybackRestoreEmittedEventCount = renderedMidiEventCount - emittedBefore;
 }
 
 void RecordingEngine::resetPlaybackEventCursor(std::int64_t positionSamples, double combinedRatio) noexcept {
