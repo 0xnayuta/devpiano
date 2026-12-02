@@ -16,7 +16,9 @@ devpiano 是一款基于 JUCE 的现代 C++ 电脑键盘钢琴应用，聚焦软
 - 旧配置系统 -> `ApplicationProperties` / `ValueTree` / 项目内状态模型。
 - 旧 fallback 简单发声 -> 覆盖 7 大声学子系统的自主研发增强物理建模钢琴音源（`PianoSynthVoice`）。
 
-**近期状态：内置钢琴音源结构整理（R0–R11）已完成并归档** [2026-10-23]；Phase 39 已冻结并归档（Task 39-2 仍为 **inconclusive**，Phase 39 不记为通过）；**Phase 39.5（JIVE 内核精简与 JIVE v2 精准移植）已完成**（用户人工表面验收无明显问题，Windows Debug 构建、默认 CTest 与增量 clang-tidy 通过）；**维护任务 E3 已完成**：WAV 导出在 take 结束按身份补 NoteOff 与踏板 Off，不再自动 All Sound Off 截断；默认尾音 6.0 秒、可由 `WavExportOptions::tailSeconds` 配 0–30 秒，内置/插件/双层共享，当前 UI 使用默认值。**Phase 40–44 已全部完成（2026-11-25）并归档（2026-11-26）**：40 全键证据、41 低风险修复、42 频谱/响度重标定、43 整琴共享总线与 12 复音、44 立体声 FDN/NY 风格/微观细节；完整任务、测量与证据边界见 [Phase 40–44 归档](../archive/phase40-44-acoustic-calibration-and-whole-body-bus.md)。Phase 45–46 已完成（2026-11-27）并归档（2026-11-28），完整任务、测量与证据边界见 [Phase 45–46 归档](../archive/phase45-46-piano-acoustics-and-retrigger.md)；Phase 47-1（2026-11-27）与 Phase 47-2（2026-12-01）已完成，Phase 48 已完成（2026-11-28）；**Phase 47-3 仍为可选候选**，只保留规划与进入条件，不把规划写成已实现；JUCE 子模块已升级至 9.0.6；近期实施顺序与验证口径见 [当前迭代](current-iteration.md)。R0–R11 历史见 [结构整理归档](../archive/r0-r11-physical-piano-source-refactor.md)，Phase 39 历史见 [声学基线归档](../archive/phase39-acoustic-baseline-and-voicing-calibration.md)；Phase 39.5 的任务拆分、实施与验证记录见 [Phase 39.5 归档](../archive/phase39-5-jive-core-pruning-and-v2-selective-port.md)。
+**近期状态：内置钢琴音源结构整理（R0–R11）已完成并归档** [2026-10-23]；Phase 39 已冻结并归档（Task 39-2 仍为 **inconclusive**，Phase 39 不记为通过）；**Phase 39.5（JIVE 内核精简与 JIVE v2 精准移植）已完成**（用户人工表面验收无明显问题，Windows Debug 构建、默认 CTest 与增量 clang-tidy 通过）；**维护任务 E3 已完成**：WAV 导出在 take 结束按身份补 NoteOff 与踏板 Off，不再自动 All Sound Off 截断；默认尾音 6.0 秒、可由 `WavExportOptions::tailSeconds` 配 0–30 秒，内置/插件/双层共享，当前 UI 使用默认值。**Phase 40–44 已全部完成（2026-11-25）并归档（2026-11-26）**：40 全键证据、41 低风险修复、42 频谱/响度重标定、43 整琴共享总线与 12 复音、44 立体声 FDN/NY 风格/微观细节；完整任务、测量与证据边界见 [Phase 40–44 归档](../archive/phase40-44-acoustic-calibration-and-whole-body-bus.md)。Phase 45–46 已完成（2026-11-27）并归档（2026-11-28），完整任务、测量与证据边界见 [Phase 45–46 归档](../archive/phase45-46-piano-acoustics-and-retrigger.md)；Phase 47-1/47-2 与 Phase 48 已完成并归档（2026-12-02）；**Phase 47-3 仍为可选候选**，只保留规划与进入条件，不把规划写成已实现；JUCE 子模块已升级至 9.0.6；近期实施顺序与验证口径见 [当前迭代](current-iteration.md)。R0–R11 历史见 [结构整理归档](../archive/r0-r11-physical-piano-source-refactor.md)，Phase 39 历史见 [声学基线归档](../archive/phase39-acoustic-baseline-and-voicing-calibration.md)；Phase 39.5 的任务拆分、实施与验证记录见 [Phase 39.5 归档](../archive/phase39-5-jive-core-pruning-and-v2-selective-port.md)。
+
+**2026-12-02 状态更新**：Phase 47-1/47-2 与 Phase 48 已完成并归档，完整任务、实现与验证数值见 [Phase 47-48 归档](../archive/phase47-48-offline-acoustic-ssot-and-polyphony.md)；Phase 47-3 仍为可选候选。
 
 **最近软件交付：Phase 38 电脑键盘分区、三踏板与固定双层** [软件交付完成，2026-10-10]；Phase 37 [已完成，2026-10-08]。原任务、直接消费者、失败记录和后续修复归属见 [Phase 37/38 完成归档](../archive/phase37-38-piano-calibration-and-keyboard-performance.md)。CPU SLA 与商业厂商/物理硬件补验不由 Debug 门禁或本次归档认证；Phase 36 归档与 AUDIT-004 实机边界保持独立。
 
@@ -437,7 +439,9 @@ Phase 40–44 的完整目标、分步任务、实现数据、失败取舍、复
 
 进入条件：Phase 45-1/45-3 声音目标稳定；45-2 不作为 46-1/46-2 的前置；用户批准总线/FDN 行为变更；Phase 40–44 基线仍可复现。出口：全键 LUFS/True Peak/HF/centroid 不回退；RT60 与尾音 A/B；12 复音 CPU 不超预算；Release 测量结论单独记录。边界：不做弦—音板双向实时闭环、不做 3D 空气 FEM、不重写波导主弦、不改 88 键交感模型。
 
-### Phase 47：离线声学校准与参数单源（Offline Acoustic Calibration & Parameter SSOT）[47-1 已完成 2026-11-27；47-2 已完成 2026-12-01；47-3 可选]
+### Phase 47：离线声学校准与参数单源（Offline Acoustic Calibration & Parameter SSOT）[47-1/47-2 已完成并归档 2026-12-02；47-3 可选]
+
+> 47-1/47-2 的完整任务、实现与验证数值已迁入 [Phase 47-48 归档](../archive/phase47-48-offline-acoustic-ssot-and-polyphony.md)；本页保留状态摘要。
 
 目标：把 Phase 40/44 的一次性测量沉淀为可复现的开发期工具，并收敛钢琴参数的跨层重复；不进入产品包，不引入远程配置。
 
@@ -447,7 +451,9 @@ Phase 40–44 的完整目标、分步任务、实现数据、失败取舍、复
 
 进入条件：47-1（2026-11-27）与 47-2（2026-12-01）已完成；45-1/45-3/46-1/46-2 均已完成并归档；47-3 可选。出口：工具可复现 Phase 40/44 指标；descriptor 覆盖检查通过；新增一个参数从定义到 UI/预设/持久化走通；不新增通用参数框架。边界：不做远程 SSOT、不做自动迁移链、不把工具打进发布包。
 
-### Phase 48：可配置钢琴复音（Configurable Piano Polyphony）[48a/48b 已完成 2026-11-28]
+### Phase 48：可配置钢琴复音（Configurable Piano Polyphony）[已完成并归档 2026-12-02]
+
+> Phase 48 的完整任务、实现与验证数值已迁入 [Phase 47-48 归档](../archive/phase47-48-offline-acoustic-ssot-and-polyphony.md)；本页保留状态摘要。
 
 目标：把钢琴 voice 预算从固定 12 改为全局可配置，默认 16，支持 12/16/20/24；24 仅 opt-in。不改变单音 DSP、88 键校准或总线所有权。
 
@@ -477,7 +483,7 @@ Phase 40–44 的完整目标、分步任务、实现数据、失败取舍、复
 | 硬实时契约差距 | 产品自有路径已达标，第三方框架单列 | 产品自有发声、调度与节拍器已实现无锁零分配；键盘输入与视觉高亮彻底解耦，超协商几何安全静音；用户批准分层验收，第三方 VST3 适配器的框架锁与 2048 消息限制单列，见 known-issues。 |
 | A4 基准音高契约 | 400.0–480.0 Hz 已对齐 | 引擎/设置/预设/内置导出同限幅；两端、正常参考和越界钳制已按实时波形、离线 WAV 与实际设置验证。 |
 | 同音重复与总线密度改动的响度/稳定性 | Phase 45/46-1/46-2/46-3/46-4 已完成（Release p99 ≤ 1.97 ms） | 每项单独 A/B；保留 NoteOff 身份、复音/偷声部、实时/离线一致性与全键 LUFS 复测；46-4 Release 测量单独记录，当时保留 12 复音（Phase 48 后默认 16）、不做 SoA/SIMD；不以单次试听或 Debug 耗时替代验收。 |
-| 门禁与最终集成范围 | 软件实施已归档，综合实机补验未完成 | Windows Debug/默认回归、用户目录保护、warning/tidy 与契约分别保留实际基线和输出；历史证据在 AUDIT-004、Phase 37/38 与 Phase 40–44 实施归档，当前任务页维护 Phase 47-3 可选候选与进入条件，Phase 45–46 证据见归档，不将规划或归档视为新软件、硬件或 CPU 认证。 |
+| 门禁与最终集成范围 | 软件实施已归档，综合实机补验未完成 | Windows Debug/默认回归、用户目录保护、warning/tidy 与契约分别保留实际基线和输出；历史证据在 AUDIT-004、Phase 37/38、Phase 40–44 与 Phase 47-48 实施归档，当前任务页维护 AUDIT-005 修复阶段与 Phase 47-3 可选候选，Phase 45–46 证据见归档，不将规划或归档视为新软件、硬件或 CPU 认证。 |
 
 ---
 
