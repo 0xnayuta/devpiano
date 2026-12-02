@@ -2,7 +2,7 @@
 
 > 用途：维护当前候选阶段、恢复条件与实施顺序；项目状态和长期阶段顺序以 [roadmap](roadmap.md) 为准。
 > 归档口径：Phase 39、Phase 39.5、R0–R11、Phase 40–44、Phase 45–46 与 Phase 47-1/47-2、Phase 48 的任务、实施记录、验收、失败历史和证据已迁入 `docs/archive/`。本页不重复维护已完成阶段的历史状态，也不把归档记录当作当前默认或已通过结论。
-> 当前状态：Phase 40–44 已完成（2026-11-25）并归档；Phase 45–46 已完成（2026-11-27）并归档；Phase 47-1（2026-11-27）、Phase 47-2（2026-12-01）与 Phase 48（2026-11-28）已完成，并于 2026-12-02 归档，完整记录见 [Phase 47-48 归档](../archive/phase47-48-offline-acoustic-ssot-and-polyphony.md)。**AUDIT-005 Phase A（7 项）、Phase B（10 项）、Phase C（7 项）、Phase D（12 项）与 Phase E（8 项）已完成并复审关闭（2026-12-02）**；Phase F 待启动（规划见 §1）；**Phase 47-3 仍为可选候选**，进入须用户明确批准。Phase 39 已冻结，Task 39-2 仍为 **inconclusive**，Phase 39 不记为通过；Phase 39.5 与 R0–R11 已完成并归档；E3 有限尾音维护任务已实现并独立记录（见 §5）。
+> 当前状态：Phase 40–44 已完成（2026-11-25）并归档；Phase 45–46 已完成（2026-11-27）并归档；Phase 47-1（2026-11-27）、Phase 47-2（2026-12-01）与 Phase 48（2026-11-28）已完成，并于 2026-12-02 归档，完整记录见 [Phase 47-48 归档](../archive/phase47-48-offline-acoustic-ssot-and-polyphony.md)。**AUDIT-005 Phase A–E 已完成并复审关闭（2026-12-02），Phase F 已完成并复审关闭（2026-12-03）**；Phase F 的 9 项测试/门禁/文档修复已关闭（见 §1）；**Phase 47-3 仍为可选候选**，进入须用户明确批准。Phase 39 已冻结，Task 39-2 仍为 **inconclusive**，Phase 39 不记为通过；Phase 39.5 与 R0–R11 已完成并归档；E3 有限尾音维护任务已实现并独立记录（见 §5）。
 
 ## 0. 归档入口
 
@@ -27,7 +27,7 @@
 | AUDIT-005 Phase C | 插件生命周期与扫描——**已完成并关闭（2026-12-02）** | `ERR-001`、`ERR-002`、`ERR-003`、`PERF-001`、`OBS-001`、`OBS-002`、`DOC-002` | Phase A；插件总线/扫描可与 B 并行但共享 UI 时排在 B 后 | 7 项已关闭；SafePointer、mono 输入回退、dead-man 目录告警、扫描节流、blacklist 摘要、异步首扫与线程契约均有回归或静态复审（EVID-014） |
 | AUDIT-005 Phase D | UI 与设置生命周期——**已完成并关闭（2026-12-02）** | `ERR-004`、`ERR-009`、`ERR-010`、`ERR-011`、`ERR-012`、`ERR-017`、`OBS-003`、`OBS-004`、`OBS-005`、`PERF-003`、`QUAL-003`、`RES-001` | Phase B/C 的持久化与插件 UI 状态稳定 | 12 项已关闭；模态幂等、设置窗口序号、控件指针重置、实时键/踏板对账、名称不误译、Text 析构与时间线跳过重绘均有回归或静态复审（EVID-015） |
 | AUDIT-005 Phase E | 资源、大文件与持久化边界——**已完成并关闭（2026-12-02）** | `PERF-002`、`RES-002`、`RES-003`、`RES-004`、`ERR-018`、`ERR-019`、`ARCH-001`、`ARCH-003` | Phase B/D；数据格式/控制器接口稳定 | 8 项已关闭；尺寸独立防抖、元素/字节预算、播放拒绝超限、transpose 统一、Settings 读取校验、窄 host 接口与单次解析均有回归或静态复审（EVID-016） |
-| AUDIT-005 Phase F | 测试、工程门禁与文档 | `QUAL-001`、`QUAL-002`、`TEST-001`、`TEST-002`、`TEST-003`、`TEST-004`、`ENG-001`、`DOC-001`、`DOC-003` | Phase A-E 的修复路径均有回归 | 生产控制器/异步取消有消费者测试；无静默跳过/自证用例；TestRunner 参数语义正确；locale 与 native 路径文档同步 |
+| AUDIT-005 Phase F | 测试、工程门禁与文档——**已完成并关闭（2026-12-03）** | `QUAL-001`、`QUAL-002`、`TEST-001`、`TEST-002`、`TEST-003`、`TEST-004`、`ENG-001`、`DOC-001`、`DOC-003` | Phase A-E 的修复路径均有回归 | 9 项已关闭；消费者测试、异步取消、显式资源失败、runner 语义、测试拆分与文档同步均有回归或静态复审（EVID-017） |
 
 **Phase A 状态（2026-12-02）**：7 项已关闭并完成复审；代码提交 `1569761`、`dca3f2c`、`1556c87`，Windows Debug 构建、默认 CTest、定向回归、format 与 tidy 通过（AUDIT-005 EVID-012）。
 
@@ -37,7 +37,9 @@
 
 **Phase D 状态（2026-12-02）**：12 项已关闭并完成复审；代码提交 `009a2fc`、`36805c7`、`d54c07d`，Windows Debug 构建、默认 CTest、定向回归、增量 tidy 与 format 通过（AUDIT-005 EVID-015）。
 
-**Phase E 状态（2026-12-02）**：8 项已关闭并完成复审；代码提交 `57cff60`、`4c28913`、`78ed986`、`ce290a4`，Windows Debug 构建、默认 CTest、定向回归、增量 tidy 与 format 通过（AUDIT-005 EVID-016）。下一步从 Phase F 开始；Phase F 尚未实施。
+**Phase E 状态（2026-12-02）**：8 项已关闭并完成复审；代码提交 `57cff60`、`4c28913`、`78ed986`、`ce290a4`，Windows Debug 构建、默认 CTest、定向回归、增量 tidy 与 format 通过（AUDIT-005 EVID-016）。
+
+**Phase F 状态（2026-12-03）**：9 项已关闭并完成复审；代码提交 `db0b5d0`，Windows Debug 构建、默认 CTest、定向回归、增量 tidy 与 format 通过（AUDIT-005 EVID-017）。AUDIT-005 的 53 项新发现全部关闭；Phase A–F 完成。
 
 **执行规则**：
 
@@ -76,7 +78,7 @@ Phase 45–46、Phase 47-1/47-2 与 Phase 48 均已完成并归档。Phase 47-3 
 ## 4. 恢复规则与实施顺序
 
 - Phase 45–46、Phase 47-1/47-2 与 Phase 48 已完成并归档；47-3 为可选。本页只维护规划与进入条件，不把未启动项写成已实现。
-- 实施顺序：AUDIT-005 Phase A、Phase B、Phase C、Phase D 与 Phase E 已完成并关闭；Phase F 待执行。Phase 45–46 已按 47-1 → 45-1 → 45-3 → 46-1 → 46-2 → 45-2 → 46-3 → 46-4 完成并归档；47-1、47-2 与 48 已完成并归档，Phase 47-3 仍为可选。历史任务的提交拆分与 A/B 边界见 [Phase 45–46 归档](../archive/phase45-46-piano-acoustics-and-retrigger.md) 与 [Phase 47-48 归档](../archive/phase47-48-offline-acoustic-ssot-and-polyphony.md)。
+- 实施顺序：AUDIT-005 Phase A–F 已全部完成并关闭。Phase 45–46 已按 47-1 → 45-1 → 45-3 → 46-1 → 46-2 → 45-2 → 46-3 → 46-4 完成并归档；47-1、47-2 与 48 已完成并归档，Phase 47-3 仍为可选。历史任务的提交拆分与 A/B 边界见 [Phase 45–46 归档](../archive/phase45-46-piano-acoustics-and-retrigger.md) 与 [Phase 47-48 归档](../archive/phase47-48-offline-acoustic-ssot-and-polyphony.md)。
 - 测试按风险驱动：Phase 47 保留工具回放与 descriptor 覆盖面检查（含滑块百分比往返）。Phase 45/46 的 NoteOff 身份、录音回放、复音/偷声部、ADSR 生命周期、尾音/总线所有权与实时/离线一致性回归证据保留在归档，不重新钉住旧测量或文案。
 - 默认仅 Windows Debug 验证；Release 仅在用户明确要求时执行。构建、测试、实时/离线、文件保护和验证纪律仍按 [quickstart](../guides/quickstart.md)、[acceptance](../reference/acceptance.md) 与 [AGENTS.md](../../AGENTS.md)。
 - Phase 39 不补记为通过；已消费的独立验证、采集和判决不重放、不补批或放宽。未来外部参考校准须另立新任务。

@@ -118,7 +118,7 @@ Performance Preset 的 New、Rename、Delete 保持在上方，Export、Import�
 
 `SettingsComponent` 由 `SettingsLayoutModel.cpp` 的模块化 ValueTree 驱动，统一通过 `ViewHost` 渲染与管理生命周期。设置面板根高度由 `ViewHost::fitToContent(contentWidth)` 按当前宽度测量，新增设置行会自动扩展滚动内容，不依赖固定高度常量。
 
-声学卡片的控件属性、标签、显示缩放与取值 clamp 由 `PianoAcousticParameterDescriptors` 表生成（[ADR-017](../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)），面板不维护第二份字段清单。
+声学卡片的控件属性、标签、显示缩放与取值 clamp 由 `PianoAcousticParameterDescriptors` 表生成（[ADR-017](../../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)），面板不维护第二份字段清单。
 
 1. **音频设备卡片（`makeAudioDeviceSectionTree`）**：全声明式布局，包含设备类型下拉框（`audio-device-type-combo`）、输出设备下拉框（`audio-output-device-combo`）与测试按钮（`audio-test-button`）、活动输出通道（`audio-active-channels-combo`）、采样率下拉框（`audio-sample-rate-combo`）、缓冲大小下拉框（`audio-buffer-size-combo`）与 ASIO 设备控制面板按钮（`asio-control-panel-button`，仅 ASIO 模式展开）；
 2. **调号与通道跟随卡片（`makeKeySignatureSectionTree`）**：全局调号选择器、MIDI 移调开关以及采用 **JIVE CSS Grid（8 列 × 2 行）** 声明的 16 通道跟随开关（`followKeyArea` + 16 个 `follow-key-N` 复选框）；
@@ -201,12 +201,12 @@ host.setBounds(getLocalBounds());
 ```
 
 相关组件源码位置：
-- 88 键虚拟键盘视口：`source/UI/native/KeyboardViewport.{h,cpp}`（包裹 `source/UI/CustomKeyboard.{h,cpp}`）；
+- 88 键虚拟键盘视口：`source/UI/native/KeyboardViewport.h`（包裹 `source/UI/CustomKeyboard.{h,cpp}`）；
 - ADSR 包络曲线：`source/UI/native/AdsrCurveComponent.{h,cpp}`；
 - 练习时间轴：`source/UI/native/TimelineBar.{h,cpp}`；
 - QWERTY 键盘看板与和弦 HUD：`source/UI/QwertyComponent.{h,cpp}`；
-- 状态栏 MIDI 信号灯：`source/UI/native/StatusBarMidiDot.{h,cpp}`；
-- 键位编辑调色盘：`source/UI/native/ColourSwatchButton.{h,cpp}`。
+- 状态栏 MIDI 信号灯：`source/UI/native/StatusBarMidiDot.h`；
+- 键位编辑调色盘：`source/UI/ColourSwatchButton.{h,cpp}`。
 
 - JIVE 负责管理外部容器的外边距、尺寸约束与 Flex/Grid 定位；
 - 原生组件负责高帧率自绘与鼠标事件响应，兼具声明式排版与原生性能。
