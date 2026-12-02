@@ -25,7 +25,7 @@
 | 审计日期 | 2026-12-02 |
 | 审计基线 | `main` @ `dc7f0268919638d290d32bac7df29aa83c9f2a7a`；工作树 `git status --porcelain` 为空，无用户未提交改动 |
 | 审计人 | devpiano-audit；主审 + 6 个只读切片（Audio、Recording/Export、UI/jive、Input/Layout/Core/Settings、Plugin/Main、tests） |
-| 复审状态 | 初次（新基线全量审计）；2026-12-02 Phase A 7 项、Phase B 10 项、Phase C 7 项、Phase D 12 项关闭；AUDIT-004 的 54 项在已知复核区逐项复核 |
+| 复审状态 | 初次（新基线全量审计）；2026-12-02 Phase A 7 项、Phase B 10 项、Phase C 7 项、Phase D 12 项、Phase E 8 项关闭；AUDIT-004 的 54 项在已知复核区逐项复核 |
 
 ### 0.2 风险与状态汇总
 
@@ -33,9 +33,9 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | P0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | P1 | 26 | 0 | 0 | 2 | 0 | 24 |
-| P2 | 52 | 4 | 0 | 0 | 0 | 48 |
-| P3 | 29 | 13 | 0 | 0 | 0 | 16 |
-| **合计** | 107 | 17 | 0 | 2 | 0 | 88 |
+| P2 | 52 | 1 | 0 | 0 | 0 | 51 |
+| P3 | 29 | 8 | 0 | 0 | 0 | 21 |
+| **合计** | 107 | 9 | 0 | 2 | 0 | 96 |
 
 来源分开列示：
 
@@ -50,10 +50,10 @@
 ### 0.3 关键结论
 
 - 总体评级：**B**。核心实时路径、文件准入/事务、发音身份与工程门禁保持稳健；测试体系存在若干“显示 PASS 但未触达生产消费者”的假绿缺口，插件扫描/窗口尺寸路径有可感知的性能与兼容性边界。
-- 当前是否适合继续新增功能：**有条件**。Phase A（实时边界/播放）、Phase B（预设数据准入与失败路径）、Phase C（插件生命周期/扫描）与 Phase D（UI/设置生命周期）已关闭并有回归；仍建议先完成 Phase E 的资源边界，再推进新功能。
-- 当前是否建议优先重构：**否**。无需全局重写；`MainComponent` 的职责残留属 P3，可在拆分 controller 接口时渐进收敛。
-- 最大风险：窗口 resize 深拷贝（PERF-002）；设备重准备/大文件边界（RES-002/003/004）；测试假绿与 TestRunner 语义（TEST-001~004/ENG-001）。
-- 下一步最高优先级：Phase E（PERF-002、RES-002、RES-003、RES-004、ERR-018、ERR-019、ARCH-001、ARCH-003），随后 Phase F。
+- 当前是否适合继续新增功能：**有条件**。Phase A–E 已关闭并有回归；仍建议先完成 Phase F 的测试假绿、门禁语义与文档同步，再推进新功能。
+- 当前是否建议优先重构：**否**。controller host 接口已落地，`MainComponent` 的剩余职责属可渐进收敛范围。
+- 最大风险：测试假绿与 TestRunner 语义（TEST-001~004/ENG-001）；真实 GUI/商业插件/声卡仍不在本轮验证范围。
+- 下一步最高优先级：Phase F（QUAL-001、QUAL-002、TEST-001、TEST-002、TEST-003、TEST-004、ENG-001、DOC-001、DOC-003）。
 
 ### 0.4 重点发现
 
@@ -68,7 +68,9 @@
 | `AUDIT-005:ERR-015` | P2 | 已关闭 | 预设边界事件先于声学快照应用 | 快照先于边界 MIDI 应用，同采样现场事件不再计入 pre-boundary；回归见 EVID-012 |
 | `AUDIT-005:ARCH-002` | P2 | 已关闭 | 启动默认预设覆盖 Settings 键盘显示字段 | 启动回退 Default 时保留 Settings 的颜色/音名/余晖/逐键标签 |
 | `AUDIT-005:PERF-001` | P2 | 已关闭 | 扫描每步全量重建插件面板并落盘 | 面板名称计数改为预计算；UI 100ms、落盘 250ms 节流，最终扫描仍全量提交 |
-| `AUDIT-005:PERF-002` | P2 | 未处理 | 每次窗口 resize 深拷贝 SettingsModel 与 XML | 拖动窗口时重复序列化与拷贝 |
+| `AUDIT-005:PERF-002` | P2 | 已关闭 | 每次窗口 resize 深拷贝 SettingsModel 与 XML | 独立尺寸防抖只写两个字段；单元回归见 EVID-016 |
+| `AUDIT-005:RES-003` | P2 | 已关闭 | `.devpiano` 的 presets/events 数组未限长先 `reserve` | 元素/字节预算先校验；`bad_alloc` 返回失败；回归见 EVID-016 |
+| `AUDIT-005:RES-004` | P2 | 已关闭 | 大 MIDI 导入/回放事件与缓冲放大 | 共享事件/字节预算；播放拒绝超限 take；回归见 EVID-016 |
 | `AUDIT-005:OBS-001` | P2 | 已关闭 | 黑名单插件被静默跳过且摘要误导 | 摘要增加 blacklisted 数量与清除/重试提示；回归见 EVID-014 |
 | `AUDIT-005:OBS-003` | P2 | 已关闭 | 状态栏显示预设 UUID 而非名称 | 通过 UUID 查缓存显示名称；用户名称原样显示 |
 | `AUDIT-005:TEST-001` | P2 | 未处理 | 录音会话控制器生产命令层无测试 | 测试仅覆盖嵌套结构与纯函数，count-in 取消用例空转 |
@@ -79,6 +81,11 @@
 | `AUDIT-005:PERF-003` | P3 | 已关闭 | `TimelineBar` 每 30Hz tick 无条件 repaint | 位置/长度/循环/采样率未变时跳过 repaint |
 | `AUDIT-005:QUAL-003` | P3 | 已关闭 | `ComponentFactory::set` 使用 insert | 改为 `insert_or_assign` 并去重 registry 注册 |
 | `AUDIT-005:RES-001` | P3 | 已关闭 | `Text` 的 `ideal-height` 原生函数捕获悬空 `this` | 析构移除该属性；运行回归见 EVID-015 |
+| `AUDIT-005:RES-002` | P3 | 已关闭 | 设备重准备按未 prepare 插件计算延迟容量 | prepare 后重取延迟并扩容；静态复审见 EVID-016 |
+| `AUDIT-005:ERR-018` | P3 | 已关闭 | ChannelMatrix transpose 范围 48 与 Settings 36 不一致 | 统一 -48..48；回归见 EVID-016 |
+| `AUDIT-005:ERR-019` | P3 | 已关闭 | SettingsStore 未校验 sampleRate/bufferSize | 非有限/越界值保持模型默认；回归见 EVID-016 |
+| `AUDIT-005:ARCH-001` | P3 | 已关闭 | controller 反向依赖 `MainComponent` | 三个 controller 改用窄 host 接口；静态复审见 EVID-016 |
+| `AUDIT-005:ARCH-003` | P3 | 已关闭 | `openFromFile` 对同一文件两次完整读取/解析 | 单次读取解析同时产出 take 与 metadata；回归见 EVID-016 |
 
 ---
 
@@ -374,6 +381,7 @@ source/
 | EVID-013 | Phase B 复审；运行确认 | `main` @ `06f1ae1` + `90dfda3` + `a80cd73`；Windows 镜像 Debug | Phase B 10 项 | `./scripts/dev.sh win-build`；`./scripts/dev.sh win-test`；定向 `--name "PerformancePreset: save/load round-trip"`、`--name "PerformancePreset: directory scan and cache consistency"`、`--name "MidiTrackMergeEngine"`；`./scripts/dev.sh tidy`（仅变更文件，非全量） | 数据准入、扫描、MIDI 重映射与默认门禁通过 | `win-build` exit 0；`win-test` CTest 1/1 Passed 37.79 s；定向套件 Passed 930 / 9 / 97，Failed 0；增量 tidy exit 0（48.8 s） | 仅 Debug；ERR-005/ARCH-002/QUAL-005/QUAL-007 依赖 MainComponent/原生弹窗，保留静态确认；按用户要求未运行全量 tidy、Release、GUI、商业插件或声卡 |
 | EVID-014 | Phase C 复审；运行确认 | `main` @ `964d7f5` + `8adced4`；Windows 镜像 Debug | Phase C 7 项 | `./scripts/dev.sh win-build`；`./scripts/dev.sh win-test`；定向 `--name "PluginHost: known-list XML round-trip"`、`--name "PluginHost: crash-safe scan persistence"`；`./scripts/dev.sh tidy source/tests/PluginHostXmlTest.cpp`（增量） | 插件生命周期、扫描摘要与门禁通过 | `win-build` exit 0；`win-test` CTest 1/1 Passed 40.93 s；定向套件 Passed 28 / 12，Failed 0；增量 tidy exit 0（18.4 s） | 仅 Debug；ERR-001/ERR-003 与 OBS-002 首次可见耗时保留静态确认；按用户要求未运行全量 tidy、Release、真实 GUI、商业插件或声卡 |
 | EVID-015 | Phase D 复审；运行确认 | `main` @ `009a2fc` + `36805c7` + `d54c07d`；Windows 镜像 Debug | Phase D 12 项 | `./scripts/dev.sh win-build`；`./scripts/dev.sh win-test`；定向 `--name "ViewHost"`、`--name "CustomKeyboard: hit mapping and octave scrolling"`、`--name "StyleCatalog"`；`./scripts/dev.sh tidy`（仅变更文件）；`./scripts/dev.sh format --check` | UI 生命周期、显示名称、Timeline 与工厂门禁通过 | `win-build` exit 0；`win-test` CTest 1/1 Passed 48.87 s；定向套件 Passed 43 / 176177 / 178，Failed 0；增量 tidy exit 0（133.6 s）；`format --check` exit 0 | 仅 Debug；ERR-009/010/011/012、OBS-003/004 与 PERF-003 保留静态确认；未运行全量 tidy、Release、真实 GUI 或商业插件 |
+| EVID-016 | Phase E 复审；运行确认 | `main` @ `57cff60` + `4c28913` + `78ed986` + `ce290a4`；Windows 镜像 Debug | Phase E 8 项 | `./scripts/dev.sh win-build`；`./scripts/dev.sh win-test`；定向 `--name "SettingsStore: save/load round-trip"`、`--name "SettingsStore: scheduleSave merge semantics"`、`--name "PerformanceFile"`、`--name "RecordingEngine: playback basic"`、`--name "RecordingEngine: capacity / dropped events"`、`--name "AppStateAndSerialization"`、`--name "PluginOperationController: decisions and restore plans"`、`--name "RecordingSession: SEC-002 Take file and metadata ownership"`；`./scripts/dev.sh tidy`（仅变更文件）；`./scripts/dev.sh format --check` | 文件/导入/播放预算、设置边界、controller 接口与门禁通过 | `win-build` exit 0；`win-test` CTest 1/1 Passed 47.69 s；定向套件 Passed 62 / 48 / 191 / 38 / 4 / 168 / 16 / 85，Failed 0；增量 tidy exit 0（123.2 s）；`format --check` exit 0 | 仅 Debug；RES-002 与 ARCH-001 保留静态/编译确认；PERF-002 未做真实拖动计时；未运行全量 tidy、Release、真实 GUI 或商业插件 |
 
 ### 4.5 待用户手工验证清单
 
@@ -408,7 +416,7 @@ source/
 - [x] `AUDIT-005:ERR-002`：总线配置区分输出/输入失败；主输入非 stereo 时回退插件默认布局或仅禁用输入总线，不丢弃实例。
 - [x] `AUDIT-005:ERR-003`：检查 `createDirectory()`/pedal 写入结果；失败时记录 `DP_LOG_WARN` 并继续无崩溃保护扫描。
 - [x] `AUDIT-005:PERF-001`：扫描步进只更新增量状态；面板重建合并到消息线程节流；落盘按增量/防抖而非每插件全量。
-- [ ] `AUDIT-005:PERF-002`：窗口尺寸持久化只更新尺寸字段并防抖，避免每次 resize 深拷贝 XML/设备状态。
+- [x] `AUDIT-005:PERF-002`：窗口尺寸持久化只更新尺寸字段并防抖，避免每次 resize 深拷贝 XML/设备状态。
 - [x] `AUDIT-005:OBS-001`：扫描摘要区分 blacklisted 插件，提供“重试/清除黑名单”入口或至少明确日志与 UI 提示。
 - [x] `AUDIT-005:OBS-002`：首次启动扫描改为分片/异步并显示进度，避免构造期同步阻塞。
 - [x] `AUDIT-005:OBS-003`：状态栏用预设名称（通过 UUID 查缓存）替代 UUID。
@@ -426,8 +434,8 @@ source/
 - [x] `AUDIT-005:ERR-014`：`setPedalDown(false)` 的 cut 不被块尾丢弃；块内新武装的 cut 必须在下一次处理中消费。
 - [x] `AUDIT-005:ERR-015`：预设边界先应用声学快照再派发同采样事件，与离线路径一致。
 - [x] `AUDIT-005:ERR-016`：录制预设的 unaCorda 基线不覆盖现场 CC67；明确现场/回放踏板合并语义并加回归。
-- [ ] `AUDIT-005:RES-003`：`.devpiano` 的 presets/events 数组先校验元素上限再 `reserve`；捕获 `bad_alloc` 并保持会话。
-- [ ] `AUDIT-005:RES-004`：为导入事件数与播放缓冲设独立上限，避免 take 复制 + 8 个 MIDI 缓冲 + 按字节 reserve 的内存放大。
+- [x] `AUDIT-005:RES-003`：`.devpiano` 的 presets/events 数组先校验元素上限再 `reserve`；捕获 `bad_alloc` 并保持会话。
+- [x] `AUDIT-005:RES-004`：为导入事件数与播放缓冲设独立上限，避免 take 复制 + 8 个 MIDI 缓冲 + 按字节 reserve 的内存放大。
 - [x] `AUDIT-005:PERF-004`：Seek/循环回跳的通道状态恢复改为增量/缓存，避免音频线程 O(N) 扫描与突发约 2k 控制器事件。
 - [x] `AUDIT-005:ERR-021`：`autoAssignIfSingleChannel` 不重映射无音符轨的 CC/Program，保持独立踏板/控制器轨作用于原通道。
 
@@ -435,7 +443,7 @@ source/
 
 - [x] `AUDIT-005:ERR-004`：移除函数级 static fallback 或改为受 owner 生命周期约束的实例。
 - [x] `AUDIT-005:OBS-004`：用户可控预设/布局名称不传给 `TRANS`；仅翻译固定标签。
-- [ ] `AUDIT-005:ARCH-001`：以 `PluginUiPort`/`SettingsPersistencePort` 等窄接口逐步解除 controller→owner 反向依赖。
+- [x] `AUDIT-005:ARCH-001`：以 `PluginUiPort`/`SettingsPersistencePort` 等窄接口逐步解除 controller→owner 反向依赖。
 - [ ] `AUDIT-005:QUAL-001`：`ScopedDefaultLookAndFeelReset` 保存并恢复原默认 LnF。
 - [ ] `AUDIT-005:QUAL-002`：拆分超长测试文件，降低单例顺序依赖。
 - [ ] `AUDIT-005:TEST-002`：用生产填充/隐藏函数替换自赋值与手工重放用例。
@@ -446,10 +454,10 @@ source/
 - [x] `AUDIT-005:DOC-002`：修订 `PluginHost.h` 线程契约注释，列明设备启动回调例外或收紧实现。
 - [ ] `AUDIT-005:DOC-003`：修正 `declarative-ui-and-theming.md` 的 native 组件路径。
 - [x] `AUDIT-005:RES-001`：`Text` 析构时移除共享树中的 `ideal-height` 原生函数，或改为不捕获 `this`。
-- [ ] `AUDIT-005:RES-002`：设备重准备时用 prepare 后的真实插件延迟计算容量/故障判定。
+- [x] `AUDIT-005:RES-002`：设备重准备时用 prepare 后的真实插件延迟计算容量/故障判定。
 - [x] `AUDIT-005:ERR-017`：`CustomKeyboard` 析构时释放鼠标按住的音符。
-- [ ] `AUDIT-005:ERR-018`：统一 ChannelMatrix transpose 范围（注释/预设/Settings 一致）。
-- [ ] `AUDIT-005:ERR-019`：`SettingsStore` 读取时校验 sampleRate/bufferSize 为有限正数与合理范围。
+- [x] `AUDIT-005:ERR-018`：统一 ChannelMatrix transpose 范围（注释/预设/Settings 一致）。
+- [x] `AUDIT-005:ERR-019`：`SettingsStore` 读取时校验 sampleRate/bufferSize 为有限正数与合理范围。
 - [x] `AUDIT-005:OBS-005`：`play-btn` 纳入 `refreshTitles`，语言切换后刷新标题。
 - [x] `AUDIT-005:PERF-003`：`TimelineBar::setTimeline` 仅在位置/长度/循环变化时 repaint。
 - [x] `AUDIT-005:QUAL-003`：`ComponentFactory::set` 覆盖语义明确化，去重 ViewHost 与 registry 的重复注册。
@@ -458,14 +466,14 @@ source/
 - [x] `AUDIT-005:QUAL-007`：Group 切换纳入 Settings/预设持久化或明确不持久化。
 - [x] `AUDIT-005:QUAL-008`：`captureAcousticSnapshot` 直接采集 unaCorda，删除两个调用点补丁。
 - [x] `AUDIT-005:QUAL-009`：同音 retrigger 同步更新 `noteOnTime`，避免刚重击声部被优先偷取。
-- [ ] `AUDIT-005:ARCH-003`：`openFromFile` 单次解析同时产出 take 与 metadata，避免双倍 IO 与跨版本错配窗口。
+- [x] `AUDIT-005:ARCH-003`：`openFromFile` 单次解析同时产出 take 与 metadata，避免双倍 IO 与跨版本错配窗口。
 
 ### 5.5 ID 覆盖率校验
 
 从第 8 章正式表与已知复核区提取全部非已关闭项，与上述路线项去重排序后用 `comm` 比较。本轮非已关闭项为 53 个新问题 + 2 个已缓解历史项（`AUDIT-004:THR-001`、`AUDIT-004:PERF-001`）；52 个已关闭历史项不进入未闭环集合。
 
 - 初审时非已关闭唯一项 / 路线引用唯一项：55 / 55。
-- Phase A 复审关闭 7 项、Phase B 复审关闭 10 项、Phase C 复审关闭 7 项、Phase D 复审关闭 12 项后，第 8 章非已关闭项为 19（17 新 + 2 已缓解）；路线保留关闭记录，不重复计入未闭环集合。
+- Phase A 复审关闭 7 项、Phase B 复审关闭 10 项、Phase C 复审关闭 7 项、Phase D 复审关闭 12 项、Phase E 复审关闭 8 项后，第 8 章非已关闭项为 11（9 新 + 2 已缓解）；路线保留关闭记录，不重复计入未闭环集合。
 - 重复 / 缺失 / 多余：0 / 0 / 0（比较命令与输出见 EVID-011）。
 - 已缓解项在路线中保留复审时间与重开条件：下一次本地化/预设小阶段验收及下一次 JUCE 或插件事件路径变更前复核 `THR-001`、`PERF-001`。
 
@@ -489,9 +497,9 @@ source/
 
 ### 6.4 下一步三件事
 
-1. 修复 `AUDIT-005:PERF-002`（窗口 resize 只更新尺寸并防抖），补连续拖动回归。
-2. 修复 `AUDIT-005:RES-003`/`RES-004`（presets/events 元素预算与播放缓冲独立上限），补最小放大输入反例。
-3. 修复 `AUDIT-005:ERR-018`/`ERR-019`（transpose 范围与 Settings 读取校验），再收敛 `ARCH-001`/`ARCH-003`。
+1. 修复 `AUDIT-005:TEST-001`（录音命令层消费者测试）与 `TEST-002`（自赋值/自证用例），消除测试假绿。
+2. 修复 `TEST-003`（资源缺失显式失败）与 `TEST-004`（WavExportTask/PluginHost 生命周期消费者），补齐异步与取消覆盖。
+3. 修复 `ENG-001`（TestRunner 参数语义）与 `DOC-001`/`DOC-003`（locale 键与 native 路径文档），完成 Phase F 收口。
 
 ---
 
@@ -537,7 +545,15 @@ source/
 - 关闭项：`ERR-004`（fallback 改为 owner 持有）、`ERR-009`（内部窗口关闭后按实时修饰键对账键/踏板）、`ERR-010`（确认前检查 `completed`）、`ERR-011`（窗口序号校验延迟关闭）、`ERR-012`（重建前清空控件指针）、`ERR-017`（析构释放鼠标按住音符）、`OBS-003`（状态栏显示预设名称）、`OBS-004`（用户名称不再 `TRANS`）、`OBS-005`（play-btn 纳入标题刷新）、`PERF-003`（Timeline 未变化跳过 repaint）、`QUAL-003`（工厂覆盖语义与去重注册）、`RES-001`（Text 析构移除原生函数）。
 - 直接验证：`ViewHost` 43 通过（含工厂覆盖与 Text 属性移除）；`CustomKeyboard: hit mapping and octave scrolling` 176177 通过（含析构 NoteOff）；`StyleCatalog` 178 通过（含 play 标题切换）；默认 CTest 1/1 Passed 48.87 s；`win-build`、增量 tidy 与 `format --check` exit 0（EVID-015）。
 - 限制：`ERR-009`/`ERR-010`/`ERR-011`/`ERR-012`、`OBS-003`/`OBS-004` 与 `PERF-003` 保留静态确认；未执行全量 tidy、Release、真实 GUI 或商业插件。
-- 状态变化：12 项由未处理改为已关闭；第 8 章非已关闭项降至 19（17 新 + 2 已缓解）。Phase E–F 未开始。
+- 状态变化：12 项由未处理改为已关闭；第 8 章非已关闭项降至 19（17 新 + 2 已缓解）。Phase E 见 7.6；Phase F 未开始。
+
+### 7.6 Phase E 修复复审（2026-12-02）
+
+- 复审基线：Phase E 代码提交 `57cff60`、`4c28913`、`78ed986`、`ce290a4`；复审前工作树干净。
+- 关闭项：`PERF-002`（尺寸独立防抖只写两个字段）、`RES-002`（prepare 后重取插件延迟并扩容）、`RES-003`（presets/events/字节预算 + `bad_alloc` 失败）、`RES-004`（导入事件预算、播放 take 拒绝与容量上限）、`ERR-018`（统一 -48..48）、`ERR-019`（sampleRate/bufferSize 读取校验）、`ARCH-001`（三个 controller 改用窄 host 接口）、`ARCH-003`（单次读取解析产出 take 与 metadata）。
+- 直接验证：`SettingsStore` 62 / 48、`PerformanceFile` 191、`RecordingEngine` 38 / 4、`AppStateAndSerialization` 168、`PluginOperationController` 16、`RecordingSession: SEC-002` 85，均 0 失败；默认 CTest 1/1 Passed 47.69 s；`win-build`、增量 tidy 与 `format --check` exit 0（EVID-016）。
+- 限制：`RES-002` 与 `ARCH-001` 为静态/编译确认；`PERF-002` 未做真实窗口拖动计时；未执行全量 tidy、Release、真实 GUI 或商业插件。
+- 状态变化：8 项由未处理改为已关闭；第 8 章非已关闭项降至 11（9 新 + 2 已缓解）。Phase F 未开始。
 
 ---
 
@@ -552,12 +568,12 @@ source/
 | `AUDIT-005:ERR-003` | 错误处理/持久化 | dead-man's pedal 目录创建失败被忽略 | P2 | 已关闭 | 新发现 | 静态确认 | 不可写目录下崩溃保护静默失效；后续扫描在同一崩溃插件处反复中断 | `source/Plugin/PluginHost.cpp:430-437`；`createDirectory()` 返回值未检查；无失败日志；复审 EVID-014 | - | 只读目录/不存在父目录下扫描并观察黑名单 | 维持回归 |
 | `AUDIT-005:ERR-004` | 错误处理/生命周期 | `getCustomKeyboard()` 的函数级 static fallback 比 `MidiKeyboardState` 活得更久 | P3 | 已关闭 | 新发现 | 静态确认 | 布局加载失败时静态 fallback 在退出析构访问已销毁的 `MidiKeyboardState` | `source/MainComponentJiveAccessors.cpp:563-570`；`source/UI/CustomKeyboard.cpp:253-265`；复审 EVID-015 | - | 强制 `loadLayout` 失败并退出，ASan 检查 | 改为受 owner 生命周期约束的实例或避免静态引用 |
 | `AUDIT-005:PERF-001` | 性能 | 扫描每步全量重建插件面板并落盘完整设置 | P2 | 已关闭 | 新发现 | 运行确认（面板）；静态确认（节流/落盘） | n 个插件产生 O(n²) 重名比较/combo 重填与 n 次完整设置写入 | `source/Plugin/PluginOperationController.cpp:294-300`；`source/UI/PluginPanelStateBuilder.cpp:11-16`；`source/Plugin/PluginHost.cpp:114-122`；复审 EVID-014 | - | 500+ 假描述扫描微基准 | 维持回归 |
-| `AUDIT-005:PERF-002` | 性能 | 每次窗口 resize 深拷贝 SettingsModel 与 XML | P2 | 未处理 | 新发现 | 静态确认 | 拖动窗口时重复 UI 读取、设备 XML 序列化与已知插件 XML 深拷贝 | `source/Main.cpp:152-154`；`source/MainComponent.cpp:657-672,1450-1463`；`source/Settings/SettingsModel.h:266-320` | - | 连续拖动并统计拷贝/写盘次数 | 仅更新尺寸字段并防抖 |
+| `AUDIT-005:PERF-002` | 性能 | 每次窗口 resize 深拷贝 SettingsModel 与 XML | P2 | 已关闭 | 新发现 | 运行确认 | 拖动窗口时重复 UI 读取、设备 XML 序列化与已知插件 XML 深拷贝 | `source/Main.cpp:152-154`；`source/MainComponent.cpp:657-672,1450-1463`；`source/Settings/SettingsModel.h:266-320`；复审 EVID-016 | - | 连续拖动并统计拷贝/写盘次数 | 仅更新尺寸字段并防抖 |
 | `AUDIT-005:OBS-001` | 可观测性 | 黑名单插件被静默跳过且扫描摘要误导 | P2 | 已关闭 | 新发现 | 运行确认 | 黑名单插件不进入 `failedFiles`，日志称 deferred；无清除/重试入口 | `source/Plugin/PluginHost.cpp:87-95,140-145`；`submodules/JUCE/.../juce_PluginDirectoryScanner.cpp:104-116`；`juce_KnownPluginList.cpp:185-186`；复审 EVID-014 | - | 构造 blacklist 后扫描，检查 types/failed/summary | 维持回归 |
 | `AUDIT-005:OBS-002` | 可观测性/启动 | 首次启动缓存缺失时构造期同步全量扫描 | P2 | 已关闭 | 新发现 | 静态确认 | 首次安装/缓存损坏时窗口未显示，扫描无进度/取消 | `source/MainComponent.cpp:104`；`source/Plugin/PluginOperationController.cpp:44-58,190-205`；`source/Plugin/PluginHost.cpp:53-63`；复审 EVID-014 | - | 删除 known-list 缓存后测量首次可见时间 | 维持回归 |
 | `AUDIT-005:OBS-003` | 可观测性/展示 | 状态栏显示预设 UUID 而非名称 | P2 | 已关闭 | 新发现 | 静态确认 | 用户预设激活后状态栏出现 UUID，与列表名称不一致 | `source/MainComponentJiveAccessors.cpp:918-927`；`source/Layout/PresetFlowSupport.cpp:57-58,150`；复审 EVID-015 | - | 中文界面创建并激活用户预设，检查状态栏 | 通过 UUID 查缓存名称后显示 |
 | `AUDIT-005:OBS-004` | 可观测性/国际化 | 用户预设/布局名称被传入 `TRANS` | P3 | 已关闭 | 新发现 | 静态确认 | 名称与内置词条同名时被误译（如 `Record`） | `source/MainComponentJiveAccessors.cpp:401,926,990`；复审 EVID-015 | - | zh-CN 下命名预设为 `Record` 并检查列表/状态栏 | 仅翻译固定标签，用户数据原样显示 |
-| `AUDIT-005:ARCH-001` | 架构 | `MainComponent` 仍承担设备重建/持久化/pedal 路由，controller 反向依赖 owner | P3 | 未处理 | 新发现 | 静态确认 | controller 通过 owner 私有接口持久化/刷新 UI，`MainComponent` 难以缩小 | `source/MainComponent.h:110-235`；`source/Plugin/PluginOperationController.cpp:22-25,294-300`；`source/MainComponent.cpp:1434-1470` | - | 引入窄接口后量化 owner API 面 | 逐步抽取 `PluginUiPort`/`SettingsPersistencePort` |
+| `AUDIT-005:ARCH-001` | 架构 | `MainComponent` 仍承担设备重建/持久化/pedal 路由，controller 反向依赖 owner | P3 | 已关闭 | 新发现 | 静态确认 | controller 通过 owner 私有接口持久化/刷新 UI，`MainComponent` 难以缩小 | `source/MainComponent.h:110-235`；`source/Plugin/PluginOperationController.cpp:22-25,294-300`；`source/MainComponent.cpp:1434-1470`；复审 EVID-016 | - | 引入窄接口后量化 owner API 面 | 逐步抽取 `PluginUiPort`/`SettingsPersistencePort` |
 | `AUDIT-005:QUAL-001` | 代码质量/测试 | `ScopedDefaultLookAndFeelReset` 置空而非恢复原默认 | P3 | 未处理 | 新发现 | 静态确认 | 若测试预先设置默认 LnF，作用域结束会篡改全局状态 | `source/tests/TestHelpers.h:139-148` | - | 先设置哨兵 LnF 再构造/销毁守卫 | 保存并恢复 `getDefaultLookAndFeel()` |
 | `AUDIT-005:QUAL-002` | 代码质量/测试 | 超长测试文件与多 `UnitTest` 聚合、单例顺序依赖 | P3 | 未处理 | 新发现 | 静态确认 | 定位失败困难，跨用例顺序/清理耦合 | `source/tests/StyleCatalogTest.cpp:67-1642`（10 个 `UnitTest`）；`PianoSynthVoiceTest.cpp:135-1756`；`AudioEngineTest.cpp` 1,309 行 | - | 按域拆分后 `--name` 定点运行 | 按域拆分并自包含 setup/teardown |
 | `AUDIT-005:TEST-001` | 测试 | `RecordingSessionController` 生产命令层无消费者测试 | P2 | 未处理 | 新发现 | 静态确认 | count-in 取消/导出取消/Take 绑定保持的回归不可见 | 全文件仅用 `RecordingSessionController::RecordingSession` 与纯函数：`source/tests/RecordingSessionControllerTest.cpp:1-519`；生产调用 `source/MainComponent.cpp:394,409` | - | 构造 controller，驱动 record/stop/count-in 取消 | 增加无头控制器测试或抽出纯函数 |
@@ -582,10 +598,10 @@ source/
 | `AUDIT-005:ERR-015` | 错误处理/实时音频 | 预设边界事件先于声学快照应用 | P2 | 已关闭 | 新发现 | 运行确认 | 边界 NoteOn 用旧音色；切 tone/layer 时被 allNotesOff 截断，实时/离线不一致 | `source/Audio/AudioEngine.cpp:277-282`；`source/Recording/WavFileExporter.cpp:151-165`；复审 EVID-012 | - | 边界样本 NoteOn + piano→sine 预设对照 | 维持回归 |
 | `AUDIT-005:ERR-016` | 错误处理/实时音频 | 录制预设 unaCorda 基线覆盖现场 CC67 释放 | P2 | 已关闭 | 新发现 | 运行确认 | 回放源 127 与现场 0 取 max，弱音踏板无法松开直到边界/停止 | `source/Audio/AudioEngine.cpp:1013-1024,1063-1071`；复审 EVID-012 | - | 注入 baseline=true 后现场 CC67=0 | 维持回归 |
 | `AUDIT-005:RES-001` | 资源/生命周期 | Text 的 ideal-height 原生函数捕获悬空 this | P3 | 已关闭 | 新发现 | 运行确认 | 共享 ValueTree 在 Text 销毁后仍保留指向已释放对象的函数 | `source/UI/jive/core/layout/jive_Text.cpp:43-56`；`source/UI/ViewHost.cpp:127-140`；复审 EVID-015 | - | 销毁 item 后从外部树读取该属性并调用 | 析构移除属性或改用无捕获函数 |
-| `AUDIT-005:RES-002` | 资源/插件延迟 | 设备重准备按未 prepare 插件计算延迟容量 | P3 | 未处理 | 新发现 | 静态确认 | prepare 后真实延迟 >16384 时持续 fault/静音直到再次重建 | `source/Audio/AudioEngine.cpp:99-112,172-176` | - | 注入高延迟插件桩 | prepare 后重新计算并校正 |
+| `AUDIT-005:RES-002` | 资源/插件延迟 | 设备重准备按未 prepare 插件计算延迟容量 | P3 | 已关闭 | 新发现 | 静态确认 | prepare 后真实延迟 >16384 时持续 fault/静音直到再次重建 | `source/Audio/AudioEngine.cpp:99-112,172-176`；复审 EVID-016 | - | 注入高延迟插件桩 | prepare 后重新计算并校正 |
 | `AUDIT-005:ERR-017` | 错误处理/UI | CustomKeyboard 析构不释放鼠标按住的音符 | P3 | 已关闭 | 新发现 | 运行确认 | 按住时重建/销毁键盘可能留下悬挂音 | `source/UI/CustomKeyboard.cpp:262-264,589-599`；复审 EVID-015 | - | mouseDown 后直接析构，检查 noteOff | 析构调用 releaseHeldMouseNote |
-| `AUDIT-005:ERR-018` | 错误处理/持久化 | ChannelMatrix transpose 范围 48 与 Settings 36 不一致 | P3 | 未处理 | 新发现 | 静态确认 | 保存 40 后重启读成 36，预设可携带未 clamp 值 | `source/Midi/ChannelMatrix.h:28-30`；`source/Settings/SettingsSerialization.cpp:37-38`；`source/Layout/PerformancePreset.cpp:158-159` | - | SettingsStore 存 40 后重载 | 统一范围并三处 clamp |
-| `AUDIT-005:ERR-019` | 错误处理/持久化 | SettingsStore 未校验 sampleRate/bufferSize | P3 | 未处理 | 新发现 | 静态确认 | 损坏设置可让 0/NaN/负 buffer 进入 AppState/诊断 | `source/Settings/SettingsStore.cpp:277-279` | - | 写入 NaN/-1 后 load | 读取时校验有限正数与合理范围 |
+| `AUDIT-005:ERR-018` | 错误处理/持久化 | ChannelMatrix transpose 范围 48 与 Settings 36 不一致 | P3 | 已关闭 | 新发现 | 运行确认 | 保存 40 后重启读成 36，预设可携带未 clamp 值 | `source/Midi/ChannelMatrix.h:28-30`；`source/Settings/SettingsSerialization.cpp:37-38`；`source/Layout/PerformancePreset.cpp:158-159`；复审 EVID-016 | - | SettingsStore 存 40 后重载 | 统一范围并三处 clamp |
+| `AUDIT-005:ERR-019` | 错误处理/持久化 | SettingsStore 未校验 sampleRate/bufferSize | P3 | 已关闭 | 新发现 | 运行确认 | 损坏设置可让 0/NaN/负 buffer 进入 AppState/诊断 | `source/Settings/SettingsStore.cpp:277-279`；复审 EVID-016 | - | 写入 NaN/-1 后 load | 读取时校验有限正数与合理范围 |
 | `AUDIT-005:OBS-005` | 可观测性/UI | play-btn 标题不随语言切换刷新 | P3 | 已关闭 | 新发现 | 运行确认 | Play 的无障碍/标题停留在启动语言，与 Record/Stop/Back 不一致 | `source/UI/jive/LayoutModel.cpp:431,690-710`；`source/MainComponentJiveAccessors.cpp:543`；复审 EVID-015 | - | 切换 zh-CN 后读取 play-btn title | 加入 refreshTitles 表 |
 | `AUDIT-005:PERF-003` | 性能/UI | TimelineBar 每 30Hz tick 无条件 repaint | P3 | 已关闭 | 新发现 | 静态确认 | 空闲时持续重绘并分配字符串/Path | `source/UI/native/TimelineBar.cpp:8-14`；`source/MainComponent.cpp:705-710`；复审 EVID-015 | - | 相同 setTimeline 两次，统计 repaint | 位置/长度/循环未变时跳过 |
 | `AUDIT-005:QUAL-003` | 代码质量/UI 工厂 | ComponentFactory::set 使用 insert，覆盖注册静默失效 | P3 | 已关闭 | 新发现 | 运行确认 | configureFactory 无法覆盖内建类型；ViewHost 与 registry 重复注册已漂移 | `source/UI/jive/core/layout/jive_ComponentFactory.cpp:62-64`；`source/UI/ViewHost.cpp:49-113`；`source/UI/jive/JiveComponentRegistry.h:108-157`；复审 EVID-015 | - | set 两次同名工厂后解释 | 明确赋值语义并去重注册 |
@@ -596,11 +612,11 @@ source/
 | `AUDIT-005:QUAL-009` | 代码质量/声部 | 同音 retrigger 不更新 noteOnTime，偷声部可能偷刚重击声部 | P3 | 已关闭 | 新发现 | 运行确认 | 24 槽满时快速同音重复可能被当作最老声部截断 | `source/Audio/BuiltinSynthesiser.cpp:334-352`；JUCE `juce_Synthesiser.cpp:342`；复审 EVID-012 | - | 24 槽满 + retrigger 后新音高 | 维持回归 |
 
 | `AUDIT-005:ERR-020` | 错误处理/播放 | 暂停态 Seek 恢复播放被旧游标覆盖 | P1 | 已关闭 | 新发现 | 运行确认 | 音频线程消费 seek 后 `pausedPlaybackCursor` 仍是暂停点，恢复播放跳回用户拖动位置 | `source/Recording/RecordingSessionController.cpp:118-130,449-456`；`source/Recording/RecordingEngine.cpp:653-673`；`source/Audio/AudioEngine.cpp:221`；复审 EVID-012 | - | 控制器级 pause→seek→play 复现；文档 REC-008 冲突 | 维持回归 |
-| `AUDIT-005:RES-003` | 资源/文件 | `.devpiano` 的 presets/events 数组未限长先 `reserve` | P2 | 未处理 | 新发现 | 静态确认 | 32 MiB JSON 可用海量空对象放大为 GB 级分配；`bad_alloc` 未捕获可终止应用 | `source/Recording/PerformanceFile.cpp:25,713-714,737`；`RecordedPreset` 含 128 标签/颜色数组 | - | 构造 `<32 MiB` 的 `presets`/`events` 空对象数组并统计分配 | 先校验元素上限再 reserve；捕获 bad_alloc 并保持会话 |
-| `AUDIT-005:RES-004` | 资源/导入 | 大 MIDI 导入/回放事件与缓冲放大 | P2 | 未处理 | 新发现 | 静态确认 | take 全量复制 + 8 个 MIDI 缓冲 + 3 个按字节容量 reserve；密集 SMF 可 OOM/阻塞 | `source/Recording/MidiTrackMergeEngine.cpp:539-547`；`RecordingEngine.cpp:430,486`；`AudioEngine.cpp:156-166` | - | 约 100 万 NoteOff SMF 导入后记录容量/峰值内存 | 为事件数与预分配设独立上限，避免整 take 复制与字节当元素数 |
+| `AUDIT-005:RES-003` | 资源/文件 | `.devpiano` 的 presets/events 数组未限长先 `reserve` | P2 | 已关闭 | 新发现 | 运行确认 | 32 MiB JSON 可用海量空对象放大为 GB 级分配；`bad_alloc` 未捕获可终止应用 | `source/Recording/PerformanceFile.cpp:25,713-714,737`；`RecordedPreset` 含 128 标签/颜色数组；复审 EVID-016 | - | 构造 `<32 MiB` 的 `presets`/`events` 空对象数组并统计分配 | 先校验元素上限再 reserve；捕获 bad_alloc 并保持会话 |
+| `AUDIT-005:RES-004` | 资源/导入 | 大 MIDI 导入/回放事件与缓冲放大 | P2 | 已关闭 | 新发现 | 运行确认 | take 全量复制 + 8 个 MIDI 缓冲 + 3 个按字节容量 reserve；密集 SMF 可 OOM/阻塞 | `source/Recording/MidiTrackMergeEngine.cpp:539-547`；`RecordingEngine.cpp:430,486`；`AudioEngine.cpp:156-166`；复审 EVID-016 | - | 约 100 万 NoteOff SMF 导入后记录容量/峰值内存 | 为事件数与预分配设独立上限，避免整 take 复制与字节当元素数 |
 | `AUDIT-005:PERF-004` | 性能/实时 | Seek/首次循环回跳 O(N) 通道状态扫描与突发约 2k 控制器事件 | P2 | 已关闭 | 新发现 | 运行确认 | 长 take 拖动时间轴时音频线程扫描目标前全部事件并突发 CC/Program | `source/Recording/RecordingEngine.cpp:865,886,1127-1134`；复审 EVID-012 | - | 50 万事件 take 在 seek 后测量单块耗时 | 维持回归 |
 | `AUDIT-005:ERR-021` | 错误处理/MIDI 导入 | `autoAssignIfSingleChannel` 重映射无音符轨的 CC/Program | P2 | 已关闭 | 新发现 | 运行确认 | 独立踏板/控制器轨被分配到独立通道，不再作用于音符轨 | `source/Recording/MidiTrackMergeEngine.cpp:168-171,180-186,519-521`；复审 EVID-013 | - | 2 条 Ch1 音符轨 + 1 条仅 CC64 的 Ch1 轨导入 | 维持回归 |
-| `AUDIT-005:ARCH-003` | 架构/文件 | `openFromFile` 对同一文件两次完整读取/解析 | P3 | 未处理 | 新发现 | 静态确认 | 双倍 IO/JSON 解析；两读之间文件替换可导致 take 与 metadata 跨版本错配 | `source/Recording/RecordingSessionController.h:79-90`；`source/Recording/PerformanceFile.cpp:889,924` | - | 统计 `FileInputStream` 打开次数 | 单次解析同时产出 take 与 metadata |
+| `AUDIT-005:ARCH-003` | 架构/文件 | `openFromFile` 对同一文件两次完整读取/解析 | P3 | 已关闭 | 新发现 | 运行确认 | 双倍 IO/JSON 解析；两读之间文件替换可导致 take 与 metadata 跨版本错配 | `source/Recording/RecordingSessionController.h:79-90`；`source/Recording/PerformanceFile.cpp:889,924`；复审 EVID-016 | - | 统计 `FileInputStream` 打开次数 | 单次解析同时产出 take 与 metadata |
 ### 8.2 已知项复核（引用 AUDIT-004 原项，不重新编号）
 
 下列 54 项为 AUDIT-004 第 8 章的既有身份。本轮未发现可重开的直接反证；状态按原报告保持。证据列统一引用 EVID-004（默认 111 套件全通过）、EVID-006（148 TU tidy 0）与原报告对应项。
