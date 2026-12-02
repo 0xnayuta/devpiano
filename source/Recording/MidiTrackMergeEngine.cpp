@@ -152,6 +152,7 @@ namespace {
 struct ChannelRemapPlan {
     bool remapChannels = false;
     std::vector<int> targetChannels; // 对应每个音轨的 target channel
+    std::vector<bool> remapTrack; // autoAssign only remaps tracks that contain notes
 };
 
 ChannelRemapPlan computeChannelRemapPlan(const std::vector<TrackInspection>& trackInspections,
@@ -179,9 +180,13 @@ ChannelRemapPlan computeChannelRemapPlan(const std::vector<TrackInspection>& tra
     ChannelRemapPlan plan;
     plan.remapChannels = remap;
     plan.targetChannels.reserve(trackInspections.size());
+    plan.remapTrack.reserve(trackInspections.size());
     for (size_t t = 0; t < trackInspections.size(); ++t) {
-        const auto target = remap ? (static_cast<int>(t % 16) + 1) : trackInspections[t].primaryChannel;
+        const auto isNoteTrack = trackInspections[t].noteCount > 0;
+        const auto remapThisTrack = forceTrack || (shouldAutoAssign && isNoteTrack);
+        const auto target = remapThisTrack ? (static_cast<int>(t % 16) + 1) : trackInspections[t].primaryChannel;
         plan.targetChannels.push_back(target);
+        plan.remapTrack.push_back(remapThisTrack);
     }
     return plan;
 }
@@ -516,8 +521,10 @@ bool processTrackEvent(juce::MidiMessage midiMsg, TrackEventMergeContext& ctx) {
 
     ctx.maxTimestampSamples = std::max(ctx.maxTimestampSamples, timestampSamples);
 
-    if (ctx.remapPlan.remapChannels && midiMsg.getChannel() > 0) {
-        const auto targetChannel = ctx.remapPlan.targetChannels[static_cast<size_t>(ctx.trackIndex)];
+    const auto trackIndex = static_cast<std::size_t>(ctx.trackIndex);
+    if (ctx.remapPlan.remapChannels && trackIndex < ctx.remapPlan.remapTrack.size()
+        && ctx.remapPlan.remapTrack[trackIndex] && midiMsg.getChannel() > 0) {
+        const auto targetChannel = ctx.remapPlan.targetChannels[trackIndex];
         midiMsg.setChannel(targetChannel);
     }
 

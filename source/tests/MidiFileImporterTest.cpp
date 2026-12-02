@@ -768,6 +768,43 @@ public:
                 }
             }
         });
+        testCase("autoAssignIfSingleChannel preserves controller-only tracks on their original channel", [&] {
+            juce::MidiFile file;
+
+            juce::MidiMessageSequence notesA;
+            notesA.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8)80), 0.1);
+            notesA.addEvent(juce::MidiMessage::noteOff(1, 60, (juce::uint8)0), 0.5);
+            file.addTrack(notesA);
+
+            juce::MidiMessageSequence notesB;
+            notesB.addEvent(juce::MidiMessage::noteOn(1, 64, (juce::uint8)80), 0.2);
+            notesB.addEvent(juce::MidiMessage::noteOff(1, 64, (juce::uint8)0), 0.6);
+            file.addTrack(notesB);
+
+            juce::MidiMessageSequence controllerOnly;
+            controllerOnly.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 0.15);
+            controllerOnly.addEvent(juce::MidiMessage::controllerEvent(1, 64, 0), 0.7);
+            file.addTrack(controllerOnly);
+
+            MidiTrackMergeOptions opts;
+            opts.channelStrategy = MidiChannelMappingStrategy::autoAssignIfSingleChannel;
+            auto res = MidiTrackMergeEngine::mergeTracks(file, 48000.0, opts);
+            expect(res.has_value());
+            if (!res.has_value()) {
+                return;
+            }
+
+            int controllerCount = 0;
+            for (const auto& event : res->take.events) {
+                if (event.message.isController()) {
+                    ++controllerCount;
+                    expectEquals(event.message.getChannel(), 1,
+                                 "controller-only track must stay on its original channel");
+                }
+            }
+            expectEquals(controllerCount, 2);
+        });
+
         testCase("autoAssignIfSingleChannel preserves existing distinct channels", [&] {
             juce::MidiFile file;
 

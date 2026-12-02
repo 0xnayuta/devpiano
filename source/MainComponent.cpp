@@ -84,6 +84,10 @@ MainComponent::MainComponent() {
     keyboardMidiMapper.setGroupChangeCallback([this](uint8_t) {
         updateQwertyVisualizer();
         updateStatusBar();
+        saveSettingsSoon();
+        if (presetFlowSupport != nullptr) {
+            presetFlowSupport->autoSaveCurrentPreset();
+        }
     });
     presetFlowSupport = std::make_unique<devpiano::layout::PresetFlowSupport>(*this);
     recordingSessionController = std::make_unique<devpiano::recording::RecordingSessionController>(

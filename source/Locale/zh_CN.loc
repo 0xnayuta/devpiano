@@ -9,6 +9,8 @@ countries: cn
 "Saved preset: {0}" = "已保存演奏预设：{0}"
 "Renamed preset to: {0}" = "已重命名演奏预设为：{0}"
 "Deleted preset: {0}" = "已删除演奏预设：{0}"
+"Failed to delete preset: {0}" = "删除演奏预设失败：{0}"
+"Preset import failed: duplicate UUID" = "导入演奏预设失败：UUID 冲突"
 "Overwrite Preset?" = "覆盖演奏预设？"
 "A preset named \"{0}\" already exists.\nDo you want to overwrite it?" = "已存在名为“{0}”的演奏预设。\n是否覆盖？"
 "Overwrite" = "覆盖"

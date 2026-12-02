@@ -95,7 +95,12 @@ void PresetFlowSupport::applyPresetByIndex(int index) {
         return;
     }
 
-    const auto presetCopy = cachedPresets[static_cast<std::size_t>(index)];
+    const auto& preset = cachedPresets[static_cast<std::size_t>(index)];
+    if (std::ranges::count_if(cachedPresets, [&preset](const auto& p) { return p.uuid == preset.uuid; }) > 1) {
+        DP_LOG_WARN("[Preset] ambiguous permanent identity rejected at index: " + preset.uuid);
+        return;
+    }
+    const auto presetCopy = preset;
     applyPresetData(presetCopy, true);
 }
 
@@ -137,7 +142,18 @@ void PresetFlowSupport::applyStartupPresetData(const PerformancePreset& preset, 
     // Startup deliberately bypasses recording notifications and
     // updateUiAfterCommit() so restoring cannot enqueue a Settings save or
     // rewrite the source preset file.
-    commitPreset(presetWithAcousticWorkState(preset, owner.appSettings.getPerformanceSettingsView()), fileBacked);
+    auto startupPreset = presetWithAcousticWorkState(preset, owner.appSettings.getPerformanceSettingsView());
+    if (!fileBacked) {
+        // The built-in default must not overwrite persisted keyboard display
+        // fields when no user preset exists.
+        const auto& display = owner.appSettings.keyboardDisplay;
+        startupPreset.colourMode = display.colourMode;
+        startupPreset.noteDisplay = display.noteDisplay;
+        startupPreset.fadeSpeed = display.fadeSpeed;
+        startupPreset.customKeyLabels = display.customKeyLabels;
+        startupPreset.customKeyColours = display.customKeyColours;
+    }
+    commitPreset(startupPreset, fileBacked);
     refreshCache(true);
     owner.getCustomKeyboard().repaint();
 }
@@ -392,8 +408,11 @@ void PresetFlowSupport::handleRenamePreset() {
                 auto executeRename = [this, oldName, newName, presetUuid](bool allowOverwrite) {
                     const auto result = renamePreset(oldName, newName, allowOverwrite);
                     if (result == PresetRenameResult::success) {
-                        currentPresetId = presetUuid;
-                        owner.appSettings.lastActivePresetId = currentPresetId;
+                        // Renaming a selected-but-not-current preset must not
+                        // rebind the active session to the renamed identity.
+                        if (currentPresetId == presetUuid) {
+                            owner.appSettings.lastActivePresetId = currentPresetId;
+                        }
                         refreshCache(true);
                         updateUiAfterCommit();
                         owner.showStatusMessage(TRANS("Renamed preset to: {0}").replace("{0}", newName), 2500);
@@ -450,13 +469,17 @@ void PresetFlowSupport::handleDeletePreset() {
                     return;
                 }
                 auto file = resolvePresetFile(name);
-                if (file.deleteFile()) {
-                    DP_LOG_INFO("[Preset] deleted: " + name + " (UUID: " + uuid + ")");
-                } else {
-                    DP_LOG_WARN("[Preset] failed to delete preset file: " + file.getFullPathName());
+                if (!file.deleteFile()) {
+                    // A locked/read-only file must not silently replace the current
+                    // session with Default or report a successful deletion.
+                    DP_LOG_ERROR("[Preset] failed to delete preset file: " + file.getFullPathName());
+                    owner.showStatusMessage(TRANS("Failed to delete preset: {0}").replace("{0}", name), 2500);
+                    return;
                 }
 
-                // If the deleted preset was current, revert to default
+                DP_LOG_INFO("[Preset] deleted: " + name + " (UUID: " + uuid + ")");
+
+                // If the deleted preset was current, revert to default.
                 if (currentPresetId == uuid) {
                     applyPresetData(makeDefaultPreset(), false);
                 } else {
@@ -475,7 +498,16 @@ void PresetFlowSupport::handleImportPresetFile(const juce::File& file) {
         return;
     }
 
+    refreshCache();
     auto destFile = resolvePresetFile(loaded->name);
+    const auto duplicateUuid = std::ranges::find_if(cachedPresets, [&loaded, &destFile](const auto& preset) {
+        return preset.uuid == loaded->uuid && resolvePresetFile(preset.name) != destFile;
+    });
+    if (duplicateUuid != cachedPresets.end()) {
+        DP_LOG_ERROR("[Preset] import rejected: duplicate UUID " + loaded->uuid);
+        owner.showStatusMessage(TRANS("Preset import failed: duplicate UUID"), 2500);
+        return;
+    }
 
     auto performImport = [this, preset = *loaded, destFile] {
         if (savePreset(preset, destFile)) {
