@@ -5,7 +5,7 @@
 
 说明：本文件描述阶段验收标准与回归清单。项目状态与路线图以 [`../roadmap/roadmap.md`](../roadmap/roadmap.md) 为准。
 
-最新全量审计为 [AUDIT-005](../audit/AUDIT-005-code-quality-audit-2026-12-02.md)，其第 8 章登记 53 项本轮新发现；**Phase A 7 项、Phase B 10 项与 Phase C 7 项已关闭**，Phase D–F 规划与出口见 [当前迭代](../roadmap/current-iteration.md#1-audit-005-修复阶段)。下方 AUDIT-004 复审入口保留为既有软件证据与实机补验边界，不替代 AUDIT-005 的当前问题状态。
+最新全量审计为 [AUDIT-005](../audit/AUDIT-005-code-quality-audit-2026-12-02.md)，其第 8 章登记 53 项本轮新发现；**Phase A 7 项、Phase B 10 项、Phase C 7 项与 Phase D 12 项已关闭**，Phase E–F 规划与出口见 [当前迭代](../roadmap/current-iteration.md#1-audit-005-修复阶段)。下方 AUDIT-004 复审入口保留为既有软件证据与实机补验边界，不替代 AUDIT-005 的当前问题状态。
 
 AUDIT-004 的消费者标准见下方复审入口；AUDIT-005 修复阶段的当前出口见 [当前迭代](../roadmap/current-iteration.md#1-audit-005-修复阶段)。其余 Phase 与发布章节是对应时期的交付记录，不是当前全部平台、硬件或厂商插件的认证。历史 Phase 35 勾选保持原貌，最新反证与修复证据另列。
 
