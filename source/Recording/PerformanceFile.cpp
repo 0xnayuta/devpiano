@@ -8,6 +8,7 @@
 #include "Layout/PerformancePreset.h"
 #include "Recording/RecordedPreset.h"
 #include "Recording/RecordingEngine.h"
+#include "Recording/RecordingLimits.h"
 #include "Recording/RenderPipeline.h"
 #include "Recording/TimelineValidation.h"
 
@@ -16,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <new>
 #include <optional>
 #include <utility>
 
@@ -92,6 +94,40 @@ constexpr size_t maxMidiFrameBytes = size_t { 1024 } * 1024; // 1 MiB per frame
     }
 
     return juce::DynamicObject::Ptr(root);
+}
+
+[[nodiscard]] std::optional<juce::String> readPerformanceFileJson(const juce::File& sourceFile) {
+    if (!sourceFile.existsAsFile()) {
+        return std::nullopt;
+    }
+
+    const auto fileSize = sourceFile.getSize();
+    if (fileSize <= 0 || fileSize > maxPerformanceFileSizeBytes) {
+        return std::nullopt;
+    }
+
+    std::unique_ptr<juce::FileInputStream> in(sourceFile.createInputStream());
+    if (in == nullptr || in->failedToOpen() || in->getStatus().failed()) {
+        return std::nullopt;
+    }
+
+    const auto streamLength = in->getTotalLength();
+    if (streamLength <= 0 || streamLength > maxPerformanceFileSizeBytes || streamLength != fileSize) {
+        return std::nullopt;
+    }
+
+    juce::MemoryBlock mb;
+    const auto bytesRead = in->readIntoMemoryBlock(mb, static_cast<std::ptrdiff_t>(streamLength));
+    if (in->getStatus().failed() || std::cmp_not_equal(bytesRead, streamLength)
+        || mb.getSize() != static_cast<size_t>(streamLength)) {
+        return std::nullopt;
+    }
+
+    auto json = mb.toString();
+    if (json.isEmpty() || json.getNumBytesAsUTF8() > maxPerformanceFileSizeBytes) {
+        return std::nullopt;
+    }
+    return json;
 }
 
 juce::String sourceToString(RecordingEventSource source) {
@@ -677,22 +713,13 @@ juce::String serialiseTakeToJson(const RecordingTake& take, const PerformanceFil
 
 // --- Public API: deserialise ---
 
-std::optional<RecordingTake> deserialiseTakeFromJson(const juce::String& json) {
-    if (json.isEmpty() || json.getNumBytesAsUTF8() > maxPerformanceFileSizeBytes) {
-        return std::nullopt;
-    }
-
-    auto root = parsePerformanceFileRoot(json);
-    if (!root.has_value()) {
-        return std::nullopt;
-    }
-
-    const auto sampleRateOpt = parseSupportedSampleRate((*root)->getProperty(performance_file::keySampleRate));
+static std::optional<RecordingTake> deserialiseTakeFromRoot(const juce::DynamicObject& rootObject) {
+    const auto sampleRateOpt = parseSupportedSampleRate(rootObject.getProperty(performance_file::keySampleRate));
     if (!sampleRateOpt.has_value()) {
         return std::nullopt;
     }
 
-    const auto lengthOpt = parseExactIntegerSample((*root)->getProperty(performance_file::keyLengthSamples));
+    const auto lengthOpt = parseExactIntegerSample(rootObject.getProperty(performance_file::keyLengthSamples));
     if (!lengthOpt.has_value()) {
         return std::nullopt;
     }
@@ -701,13 +728,17 @@ std::optional<RecordingTake> deserialiseTakeFromJson(const juce::String& json) {
         return std::nullopt;
     }
     // Deserialise embedded presets table (v3+)
-    const auto presetsVar = (*root)->getProperty(performance_file::keyPresets);
+    const auto presetsVar = rootObject.getProperty(performance_file::keyPresets);
     if (!presetsVar.isArray()) {
         DP_LOG_ERROR("[PerformanceFile] Admission rejected: presets property is missing or not an array");
         return std::nullopt;
     }
     auto* arr = presetsVar.getArray();
     if (arr == nullptr) {
+        return std::nullopt;
+    }
+    if (arr->size() > static_cast<int>(kMaxEmbeddedPresets)) {
+        DP_LOG_ERROR("[PerformanceFile] Admission rejected: embedded presets exceed element budget");
         return std::nullopt;
     }
     std::vector<RecordedPreset> presets;
@@ -721,13 +752,17 @@ std::optional<RecordingTake> deserialiseTakeFromJson(const juce::String& json) {
         presets.push_back(std::move(*rpOpt));
     }
 
-    const auto eventsVar = (*root)->getProperty(performance_file::keyEvents);
+    const auto eventsVar = rootObject.getProperty(performance_file::keyEvents);
     if (!eventsVar.isArray()) {
         return std::nullopt;
     }
 
     auto* eventsArray = eventsVar.getArray();
     if (eventsArray == nullptr) {
+        return std::nullopt;
+    }
+    if (eventsArray->size() > static_cast<int>(kMaxPerformanceEvents)) {
+        DP_LOG_ERROR("[PerformanceFile] Admission rejected: event array exceeds element budget");
         return std::nullopt;
     }
 
@@ -773,9 +808,14 @@ std::optional<RecordingTake> deserialiseTakeFromJson(const juce::String& json) {
                 return std::nullopt;
             }
 
-            const auto remainingBudget = (static_cast<size_t>(maxPerformanceFileSizeBytes) > totalDecodedMidiBytes)
+            if (totalDecodedMidiBytes >= kMaxDecodedMidiBytes) {
+                DP_LOG_ERROR("[PerformanceFile] Admission rejected: decoded MIDI bytes exceed budget");
+                return std::nullopt;
+            }
+            const auto fileRemainingBudget = (static_cast<size_t>(maxPerformanceFileSizeBytes) > totalDecodedMidiBytes)
                 ? (static_cast<size_t>(maxPerformanceFileSizeBytes) - totalDecodedMidiBytes)
                 : 0;
+            const auto remainingBudget = std::min(fileRemainingBudget, kMaxDecodedMidiBytes - totalDecodedMidiBytes);
 
             auto msg = varToMidiMessage(midiDataVar, remainingBudget);
             if (!msg.has_value()) {
@@ -812,6 +852,35 @@ std::optional<RecordingTake> deserialiseTakeFromJson(const juce::String& json) {
                      });
 
     return take;
+}
+
+std::optional<RecordingTake> deserialiseTakeFromJson(const juce::String& json) {
+    if (json.isEmpty() || json.getNumBytesAsUTF8() > maxPerformanceFileSizeBytes) {
+        return std::nullopt;
+    }
+
+    auto root = parsePerformanceFileRoot(json);
+    if (!root.has_value()) {
+        return std::nullopt;
+    }
+
+    try {
+        return deserialiseTakeFromRoot(**root);
+    } catch (const std::bad_alloc&) {
+        DP_LOG_ERROR("[PerformanceFile] Admission rejected: allocation budget exhausted");
+        return std::nullopt;
+    }
+}
+
+static std::optional<PerformanceFileMetadata> metadataFromRoot(const juce::DynamicObject& rootObject) {
+    const auto metadataVar = rootObject.getProperty(performance_file::keyMetadata);
+    if (metadataVar.isVoid()) {
+        return PerformanceFileMetadata {};
+    }
+    if (!metadataVar.isObject()) {
+        return std::nullopt;
+    }
+    return metadataFromVar(metadataVar);
 }
 
 // --- Public API: file I/O ---
@@ -886,87 +955,53 @@ bool savePerformanceFile(const RecordingTake& take, const juce::File& destinatio
     return tempFile.overwriteTargetFileWithTemporary();
 }
 
-std::optional<RecordingTake> loadPerformanceFile(const juce::File& sourceFile) {
-    if (!sourceFile.existsAsFile()) {
+std::optional<LoadedPerformanceFile> loadPerformanceFileWithMetadata(const juce::File& sourceFile) {
+    auto json = readPerformanceFileJson(sourceFile);
+    if (!json.has_value()) {
         return std::nullopt;
     }
 
-    const auto fileSize = sourceFile.getSize();
-    if (fileSize <= 0 || fileSize > maxPerformanceFileSizeBytes) {
-        return std::nullopt;
-    }
-
-    std::unique_ptr<juce::FileInputStream> in(sourceFile.createInputStream());
-    if (in == nullptr || in->failedToOpen() || in->getStatus().failed()) {
-        return std::nullopt;
-    }
-
-    const auto streamLength = in->getTotalLength();
-    if (streamLength <= 0 || streamLength > maxPerformanceFileSizeBytes || streamLength != fileSize) {
-        return std::nullopt;
-    }
-
-    juce::MemoryBlock mb;
-    const auto bytesRead = in->readIntoMemoryBlock(mb, static_cast<std::ptrdiff_t>(streamLength));
-    if (in->getStatus().failed() || std::cmp_not_equal(bytesRead, streamLength)
-        || mb.getSize() != static_cast<size_t>(streamLength)) {
-        return std::nullopt;
-    }
-
-    const auto json = mb.toString();
-    if (json.isEmpty() || json.getNumBytesAsUTF8() > maxPerformanceFileSizeBytes) {
-        return std::nullopt;
-    }
-
-    return deserialiseTakeFromJson(json);
-}
-
-std::optional<PerformanceFileMetadata> loadPerformanceFileMetadata(const juce::File& sourceFile) {
-    if (!sourceFile.existsAsFile()) {
-        return std::nullopt;
-    }
-
-    const auto fileSize = sourceFile.getSize();
-    if (fileSize <= 0 || fileSize > maxPerformanceFileSizeBytes) {
-        return std::nullopt;
-    }
-
-    std::unique_ptr<juce::FileInputStream> in(sourceFile.createInputStream());
-    if (in == nullptr || in->failedToOpen() || in->getStatus().failed()) {
-        return std::nullopt;
-    }
-
-    const auto streamLength = in->getTotalLength();
-    if (streamLength <= 0 || streamLength > maxPerformanceFileSizeBytes || streamLength != fileSize) {
-        return std::nullopt;
-    }
-
-    juce::MemoryBlock mb;
-    const auto bytesRead = in->readIntoMemoryBlock(mb, static_cast<std::ptrdiff_t>(streamLength));
-    if (in->getStatus().failed() || std::cmp_not_equal(bytesRead, streamLength)
-        || mb.getSize() != static_cast<size_t>(streamLength)) {
-        return std::nullopt;
-    }
-
-    const auto json = mb.toString();
-    if (json.isEmpty() || json.getNumBytesAsUTF8() > maxPerformanceFileSizeBytes) {
-        return std::nullopt;
-    }
-
-    auto root = parsePerformanceFileRoot(json);
+    auto root = parsePerformanceFileRoot(*json);
     if (!root.has_value()) {
         return std::nullopt;
     }
 
-    const auto metadataVar = (*root)->getProperty(performance_file::keyMetadata);
-    if (metadataVar.isVoid()) {
-        return PerformanceFileMetadata {};
+    try {
+        auto take = deserialiseTakeFromRoot(**root);
+        if (!take.has_value()) {
+            return std::nullopt;
+        }
+        auto metadata = metadataFromRoot(**root);
+        if (!metadata.has_value()) {
+            return std::nullopt;
+        }
+        return LoadedPerformanceFile { std::move(*take), std::move(*metadata) };
+    } catch (const std::bad_alloc&) {
+        DP_LOG_ERROR("[PerformanceFile] Admission rejected: allocation budget exhausted");
+        return std::nullopt;
     }
-    if (!metadataVar.isObject()) {
+}
+
+std::optional<RecordingTake> loadPerformanceFile(const juce::File& sourceFile) {
+    auto loaded = loadPerformanceFileWithMetadata(sourceFile);
+    if (!loaded.has_value()) {
+        return std::nullopt;
+    }
+    return std::move(loaded->take);
+}
+
+std::optional<PerformanceFileMetadata> loadPerformanceFileMetadata(const juce::File& sourceFile) {
+    auto json = readPerformanceFileJson(sourceFile);
+    if (!json.has_value()) {
         return std::nullopt;
     }
 
-    return metadataFromVar(metadataVar);
+    auto root = parsePerformanceFileRoot(*json);
+    if (!root.has_value()) {
+        return std::nullopt;
+    }
+
+    return metadataFromRoot(**root);
 }
 
 } // namespace devpiano::recording

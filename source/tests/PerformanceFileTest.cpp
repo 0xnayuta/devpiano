@@ -3,6 +3,7 @@
 #include "Audio/HammerVoicing.h"
 #include "Recording/PerformanceFile.h"
 #include "Recording/RecordingEngine.h"
+#include "Recording/RecordingLimits.h"
 #include "Recording/RecordingSessionController.h"
 #include "TestHelpers.h"
 
@@ -63,6 +64,19 @@ bool hasTempResidue(const juce::File& dir, const juce::String& base) {
                                    return entry.getFile().getFileNameWithoutExtension().startsWith(base + "_temp");
                                });
 }
+
+juce::String makeNullArray(std::size_t count) {
+    if (count == 0) {
+        return "[]";
+    }
+    return "[" + juce::String::repeatedString("null,", static_cast<int>(count - 1)) + "null]";
+}
+
+juce::String makeFileJson(const juce::String& presets, const juce::String& events) {
+    return "{\"format\":\"devpiano-performance\",\"version\":4,\"sampleRate\":44100,\"lengthSamples\":0,"
+           "\"presets\":"
+        + presets + ",\"events\":" + events + "}";
+}
 } // namespace
 
 class PerformanceFileSaveLoadTest : public juce::UnitTest {
@@ -107,6 +121,14 @@ public:
             if (loadedMeta.has_value()) {
                 expectEquals(loadedMeta->title, metadata.title);
                 expectEquals(loadedMeta->notes, metadata.notes);
+            }
+
+            const auto combined = loadPerformanceFileWithMetadata(target);
+            expect(combined.has_value());
+            if (combined.has_value()) {
+                expectEquals(static_cast<int>(combined->take.events.size()), 3);
+                expectEquals(combined->metadata.title, metadata.title);
+                expectEquals(combined->metadata.notes, metadata.notes);
             }
         });
 
@@ -532,6 +554,18 @@ public:
             emptyFile.create();
             expect(!loadPerformanceFile(emptyFile).has_value());
             expect(!loadPerformanceFileMetadata(emptyFile).has_value());
+        });
+
+        testCase("element budgets reject oversized preset and event arrays", [&] {
+            using namespace devpiano::recording;
+
+            const auto tooManyPresets = makeFileJson(makeNullArray(kMaxEmbeddedPresets + 1), makeNullArray(0));
+            expect(!deserialiseTakeFromJson(tooManyPresets).has_value(),
+                   "embedded presets over budget must be rejected before reserve");
+
+            const auto tooManyEvents = makeFileJson(makeNullArray(0), makeNullArray(kMaxPerformanceEvents + 1));
+            expect(!deserialiseTakeFromJson(tooManyEvents).has_value(),
+                   "events over budget must be rejected before reserve");
         });
     }
 };

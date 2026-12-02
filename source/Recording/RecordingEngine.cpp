@@ -3,6 +3,7 @@
 #include "Audio/OrderedMidi.h"
 #include "Diagnostics/Log.h"
 #include "Diagnostics/MidiTrace.h"
+#include "Recording/RecordingLimits.h"
 #include "Recording/RenderPipeline.h"
 #include "Recording/TimelineValidation.h"
 
@@ -13,9 +14,23 @@ namespace devpiano::recording {
 namespace {
 constexpr auto maxRealtimeMidiMessageBytes = 16;
 
+[[nodiscard]] std::size_t estimatePlaybackMidiBytes(const RecordingTake& take) noexcept {
+    std::size_t midiBytes = 0;
+    for (const auto& event : take.events) {
+        if (event.type == PerformanceEventType::midi) {
+            midiBytes += static_cast<std::size_t>(event.message.getRawDataSize()) + 6;
+        }
+    }
+    return midiBytes;
+}
+
 bool isUsablePlaybackTake(const RecordingTake& take, double currentSampleRate) noexcept {
     if (!isUsableTimelineSampleRate(currentSampleRate)
         || !isRepresentableTimelineLength(take.lengthSamples, take.sampleRate)) {
+        return false;
+    }
+    if (take.events.size() > kMaxPerformanceEvents || take.presets.size() > kMaxEmbeddedPresets
+        || estimatePlaybackMidiBytes(take) > kMaxDecodedMidiBytes) {
         return false;
     }
     for (const auto& preset : take.presets) {
@@ -100,8 +115,8 @@ RecordingTake RecordingEngine::createTakeSnapshot() const {
 }
 
 void RecordingEngine::reserveEvents(std::size_t expectedEventCount) {
-    recordingEventLimit = expectedEventCount;
-    currentTake.events.reserve(expectedEventCount * 2 + 48);
+    recordingEventLimit = std::min(expectedEventCount, kMaxPerformanceEvents);
+    currentTake.events.reserve(recordingEventLimit * 2 + 48);
 }
 
 void RecordingEngine::startRecording(double sampleRate) {
@@ -477,13 +492,9 @@ void RecordingEngine::startPlayback(const RecordingTake& take, double currentSam
     const auto presetEventCount = static_cast<std::size_t>(std::ranges::count_if(
         take.events, [](const auto& event) { return event.type == PerformanceEventType::presetChange; }));
     scheduledPresetChanges.reserve(presetEventCount * 2 + 2);
-    std::size_t midiBytes = 0;
-    for (const auto& event : take.events) {
-        if (event.type == PerformanceEventType::midi) {
-            midiBytes += static_cast<std::size_t>(event.message.getRawDataSize()) + 6;
-        }
-    }
-    playbackMidiCapacityBytes = std::max<std::size_t>(131072, midiBytes * 2 + presetEventCount * 288 + 98304);
+    const auto midiBytes = estimatePlaybackMidiBytes(take);
+    playbackMidiCapacityBytes = std::min(kMaxPlaybackMidiCapacityBytes,
+                                         std::max<std::size_t>(131072, midiBytes * 2 + presetEventCount * 288 + 98304));
 
     smoothedPitchBend.fill(8192.0f);
     state.store(RecordingState::playing, std::memory_order_release);

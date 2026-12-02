@@ -4,6 +4,7 @@
 #include "Recording/MidiFileImporter.h"
 #include "Recording/RecordingEngine.h"
 #include "Recording/RecordingFlowSupport.h"
+#include "Recording/RecordingLimits.h"
 #include "TestHelpers.h"
 
 using namespace devpiano::recording;
@@ -232,6 +233,16 @@ public:
             expect(!engine.isPlaying());
             engine.startPlayback(original, 1e-300);
             expect(!engine.isPlaying());
+
+            auto tooManyEvents = original;
+            PerformanceEvent event;
+            event.type = PerformanceEventType::midi;
+            event.source = RecordingEventSource::computerKeyboard;
+            event.message = juce::MidiMessage::noteOn(1, 60, 0.8f);
+            tooManyEvents.events.assign(kMaxPerformanceEvents + 1, event);
+            RecordingEngine eventEngine;
+            eventEngine.startPlayback(tooManyEvents, 44100.0);
+            expect(!eventEngine.isPlaying(), "event budget overflow must reject playback");
         }
 
         beginTest("valid sample-rate conversion and speed remain deterministic after seek");
@@ -424,6 +435,13 @@ public:
             }
 
             expectEquals(static_cast<int>(engine.getDroppedEventCount()), 0);
+        }
+
+        beginTest("reservation clamps to the recording event budget");
+        {
+            RecordingEngine engine;
+            engine.reserveEvents(kMaxPerformanceEvents + 1);
+            expectEquals(engine.getReservedEventCapacity(), kMaxPerformanceEvents);
         }
     }
 };

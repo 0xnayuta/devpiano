@@ -4,9 +4,9 @@
 #include <optional>
 #include <string>
 
-namespace devpiano::recording {
+#include "Recording/RecordingEngine.h"
 
-struct RecordingTake;
+namespace devpiano::recording {
 
 // --- .devpiano JSON format constants ---
 
@@ -52,6 +52,11 @@ struct PerformanceFileMetadata {
     juce::String notes;
 };
 
+struct LoadedPerformanceFile {
+    RecordingTake take;
+    PerformanceFileMetadata metadata;
+};
+
 // --- Save / Load API ---
 
 // Serialise a RecordingTake to a .devpiano JSON file.
@@ -62,6 +67,12 @@ bool savePerformanceFile(const RecordingTake& take, const juce::File& destinatio
 // Deserialise a .devpiano JSON file into a RecordingTake.
 // Returns std::nullopt on failure (parse error, wrong format, missing fields).
 std::optional<RecordingTake> loadPerformanceFile(const juce::File& sourceFile);
+
+// Read and parse a .devpiano file once, returning both the take and metadata.
+// This is the consumer path for opening a performance file: the take and
+// metadata come from the same parse, so an intervening file replacement cannot
+// produce a mixed pair.
+std::optional<LoadedPerformanceFile> loadPerformanceFileWithMetadata(const juce::File& sourceFile);
 
 // Load only the metadata block from a .devpiano file without parsing events.
 // Returns std::nullopt if the file cannot be read or has an invalid format.

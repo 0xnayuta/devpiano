@@ -2,6 +2,7 @@
 #include "Diagnostics/Log.h"
 #include "Diagnostics/MidiTrace.h"
 #include "Recording/MidiTextDecoder.h"
+#include "Recording/RecordingLimits.h"
 #include "Recording/TimelineValidation.h"
 #include <cmath>
 #include <cstdint>
@@ -548,6 +549,11 @@ std::optional<std::vector<PerformanceEvent>> collectTrackEvents(const juce::Midi
         if (const auto* track = midiFile.getTrack(t)) {
             totalEventEstimate += static_cast<std::size_t>(track->getNumEvents());
         }
+    }
+    if (totalEventEstimate > kMaxPerformanceEvents) {
+        DP_LOG_ERROR("MidiTrackMergeEngine: event count " + juce::String(totalEventEstimate)
+                     + " exceeds the import budget");
+        return std::nullopt;
     }
 
     std::vector<PerformanceEvent> mergedEvents;
