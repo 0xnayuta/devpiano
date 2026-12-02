@@ -2,6 +2,7 @@
 
 #include "Audio/InstrumentEndpoint.h"
 #include "Audio/OrderedMidi.h"
+#include "Audio/PedalMerge.h"
 #include "Audio/PianoSynthVoice.h"
 #include "Audio/SineSynthVoice.h"
 #include "Export/ExportFlowSupport.h"
@@ -270,6 +271,9 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
             ++eventIndex;
         }
         renderInstrumentSegment(bufferToFill, segmentStart, boundary.sampleOffset - segmentStart);
+        // 同采样预设必须先应用声学快照，再派发边界 MIDI；否则 NoteOn 会使用旧音色，
+        // 并在随后的 tone/layer 切换清理中被截断。
+        applyAcousticSnapshot(*boundary.acoustic, true);
         segmentStart = boundary.sampleOffset;
         std::size_t boundaryEvent = 0;
         for (const auto metadata : boundaryMidiBuffer) {
@@ -277,7 +281,6 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
             segmentEventSources.push_back(boundaryEventSources[boundaryEvent++]);
         }
         renderInstrumentSegment(bufferToFill, segmentStart, 0);
-        applyAcousticSnapshot(*boundary.acoustic, true);
     }
     for (; cursor != end; ++cursor) {
         const auto metadata = *cursor;
@@ -482,6 +485,8 @@ void AudioEngine::armPlaybackStartPreRoll(double sampleRate, int blockSize) noex
 void AudioEngine::sendController(int channel, int controllerType, int value) {
     if (controllerType == 64) {
         syncPedalProcessor.setPedalDown(value >= 64);
+    } else if (controllerType == 67) {
+        softPedalDown.store(value >= 64, std::memory_order_relaxed);
     }
     enqueueLiveMidi(juce::MidiMessage::controllerEvent(channel, controllerType, value));
 }
@@ -704,6 +709,7 @@ AudioEngine::capturePendingAcousticSnapshot(const devpiano::audio::HammerVoicing
     snapshot.reverbWet = pendingReverbWet.load(std::memory_order_relaxed);
     snapshot.pedalNoiseLevel = pendingPedalNoiseLevel.load(std::memory_order_relaxed);
     snapshot.feltAgeingAmount = pendingFeltAgeingAmount.load(std::memory_order_relaxed);
+    snapshot.unaCorda = softPedalDown.load(std::memory_order_relaxed);
     snapshot.sustainPolicy = syncPedalProcessor.getPolicy();
     snapshot.transposeEnabled = inputTransposeEnabled.load(std::memory_order_relaxed);
     snapshot.transposeOffset = inputTransposeOffset.load(std::memory_order_relaxed);
@@ -837,6 +843,7 @@ void AudioEngine::injectPendingAllNotesOffIfNeeded() {
     playbackIdentityTracker.resetOwnership();
     resetPerformanceInputOwnership();
     syncPedalProcessor.reset();
+    softPedalDown.store(false, std::memory_order_relaxed);
     clearDisplayNotes();
     for (auto channel = 1; channel <= 16; ++channel) {
         midiBuffer.addEvent(juce::MidiMessage::controllerEvent(channel, 64, 0), 0); // sustain pedal off
@@ -906,7 +913,7 @@ void AudioEngine::renderPlaybackEventsIfNeeded(std::int64_t blockStartSamples, i
     const auto consumePresets = [&] {
         while (presetIndex < scheduled.size() && scheduled[presetIndex].midiEventCount <= inputIndex) {
             const auto& change = scheduled[presetIndex++];
-            while (liveCursor != liveEnd && (*liveCursor).samplePosition <= change.sampleOffset) {
+            while (liveCursor != liveEnd && (*liveCursor).samplePosition < change.sampleOffset) {
                 ++liveCursor;
                 ++livePrefixCount;
             }
@@ -979,6 +986,7 @@ void AudioEngine::renderPlaybackEventsIfNeeded(std::int64_t blockStartSamples, i
 void AudioEngine::resetPerformanceInputOwnership() noexcept {
     inputNotes = {};
     inputPedals = {};
+    liveSoftPedalSeen.fill(false);
     hasRecordedSoftBaseline = false;
     recordedSoftBaseline = false;
 }
@@ -1014,9 +1022,9 @@ void AudioEngine::mergePerformanceInput() {
             if (!hasRecordedSoftBaseline || recordedSoftBaseline != soft) {
                 for (std::size_t channel = 0; channel < 16; ++channel) {
                     inputPedals[1][channel][2] = soft ? 127 : 0;
-                    emit(juce::MidiMessage::controllerEvent(
-                             static_cast<int>(channel) + 1, 67,
-                             std::max(inputPedals[0][channel][2], inputPedals[1][channel][2])),
+                    const auto value = devpiano::audio::mergeSoftPedalValue(
+                        inputPedals[0][channel][2], inputPedals[1][channel][2], liveSoftPedalSeen[channel]);
+                    emit(juce::MidiMessage::controllerEvent(static_cast<int>(channel) + 1, 67, value),
                          boundary.sampleOffset);
                 }
                 hasRecordedSoftBaseline = true;
@@ -1062,12 +1070,23 @@ void AudioEngine::mergePerformanceInput() {
             const auto controller = message.getControllerNumber();
             const auto pedal = static_cast<std::size_t>(controller == 64 ? 0 : controller - 65);
             inputPedals[source][ch][pedal] = static_cast<std::uint8_t>(message.getControllerValue());
+            if (controller == 67 && source == 0) {
+                liveSoftPedalSeen[ch] = true;
+            }
             const auto forcedDamp = useLive && controller == 64 && message.getControllerValue() == 0 && syncCutInBlock;
-            const auto value = forcedDamp ? 0 : std::max(inputPedals[source][ch][pedal], inputPedals[other][ch][pedal]);
+            std::uint8_t value = 0;
+            if (controller == 67) {
+                value = devpiano::audio::mergeSoftPedalValue(inputPedals[0][ch][2], inputPedals[1][ch][2],
+                                                             liveSoftPedalSeen[ch]);
+            } else {
+                value = forcedDamp ? std::uint8_t { 0 }
+                                   : std::max(inputPedals[source][ch][pedal], inputPedals[other][ch][pedal]);
+            }
             emit(juce::MidiMessage::controllerEvent(channel + 1, controller, value), metadata.samplePosition);
         } else if (message.isAllSoundOff() || message.isAllNotesOff()) {
             inputNotes[source][ch].fill(false);
             inputPedals[source][ch].fill(0);
+            liveSoftPedalSeen[ch] = false;
             emit(message, metadata.samplePosition);
             for (std::size_t note = 0; note < 128; ++note) {
                 publish(ch, note, 0);
@@ -1076,6 +1095,7 @@ void AudioEngine::mergePerformanceInput() {
             emit(message, metadata.samplePosition);
             if (message.isControllerOfType(121)) {
                 inputPedals[source][ch].fill(0);
+                liveSoftPedalSeen[ch] = false;
                 for (std::size_t pedal = 0; pedal < 3; ++pedal) {
                     const auto value = inputPedals[other][ch][pedal];
                     if (value > 0) {

@@ -105,7 +105,6 @@ void PresetFlowSupport::applyPresetData(const PerformancePreset& preset, bool fi
     if (owner.recordingEngine.isRecording()
         || owner.recordingEngine.getState() == devpiano::recording::RecordingState::countingIn) {
         devpiano::recording::RecordedPreset recordedPreset { preset, owner.audioEngine.captureAcousticSnapshot() };
-        recordedPreset.acoustic.unaCorda = preset.unaCorda;
         owner.recordingEngine.recordPresetChange(recordedPreset);
     }
 

@@ -6,6 +6,7 @@
 #include "Audio/AudioEngine.h"
 #include "Audio/BuiltinSynthesiser.h"
 #include "Audio/HammerVoicing.h"
+#include "Audio/PedalMerge.h"
 #include "Audio/PianoSynthVoice.h"
 #include "Export/WavExportOptions.h"
 #include "Recording/RecordingEngine.h"
@@ -1307,3 +1308,94 @@ public:
 };
 
 static AudioEnginePolyphonyTest audioEnginePolyphonyTest;
+
+class AudioEngineAuditPhaseATest final : public juce::UnitTest {
+public:
+    AudioEngineAuditPhaseATest()
+        : juce::UnitTest("AudioEngine: AUDIT-005 phase A boundaries", "DevPiano/Engine") {
+    }
+
+    void runTest() override {
+        beginTest("captureAcousticSnapshot reads the live una corda state");
+        {
+            AudioEngine engine;
+            engine.prepareToPlay(512, 44100.0);
+            engine.setSoftPedalDown(true);
+            expect(engine.isSoftPedalDown());
+            expect(engine.captureAcousticSnapshot().unaCorda, "AUDIT-005:QUAL-008 snapshot must own unaCorda");
+            engine.setSoftPedalDown(false);
+            expect(!engine.captureAcousticSnapshot().unaCorda);
+            engine.releaseResources();
+        }
+
+        beginTest("live soft pedal release overrides a recorded preset baseline");
+        {
+            using devpiano::audio::mergeSoftPedalValue;
+            expectEquals(mergeSoftPedalValue(0, 127, false), std::uint8_t { 127 });
+            expectEquals(mergeSoftPedalValue(0, 127, true), std::uint8_t { 0 },
+                         "AUDIT-005:ERR-016 live release must lift the recorded baseline");
+            expectEquals(mergeSoftPedalValue(127, 0, false), std::uint8_t { 127 });
+            expectEquals(mergeSoftPedalValue(127, 0, true), std::uint8_t { 127 });
+        }
+
+        beginTest("same-sample preset snapshot applies before the boundary note-on");
+        {
+            devpiano::recording::RecordingEngine rec;
+            AudioEngine engine;
+            engine.setRecordingEngine(&rec);
+            engine.prepareToPlay(512, 48000.0);
+            exhaustWarmup(engine, 512);
+
+            devpiano::recording::RecordingTake take;
+            take.sampleRate = 48000.0;
+            take.lengthSamples = 4096;
+            devpiano::recording::RecordedPreset preset;
+            preset.acoustic.builtinTone = devpiano::core::BuiltinTone::sine;
+            preset.acoustic.layers.enabled = false;
+            take.presets.push_back(preset);
+            take.events.push_back({ 0,
+                                    devpiano::recording::PerformanceEventType::presetChange,
+                                    0,
+                                    devpiano::recording::RecordingEventSource::playback,
+                                    {} });
+            rec.startPlayback(take, 48000.0);
+            engine.getKeyboardState().noteOn(1, 60, 0.8f);
+
+            auto buffer = makeBlock(2, 512);
+            engine.getNextAudioBlock({ &buffer, 0, 512 });
+            expect(buffer.getMagnitude(0, 512) > 1.0e-5f,
+                   "AUDIT-005:ERR-015 boundary note-on must sound on the post-snapshot instrument");
+            rec.stopPlaybackQuiescent();
+            engine.releaseResources();
+        }
+
+        beginTest("same-pitch retrigger refreshes the voice stealing recency");
+        {
+            devpiano::audio::BuiltinSynthesiser synth;
+            synth.setCurrentPlaybackSampleRate(44100.0);
+            synth.addSound(new PianoSynthSound());
+            std::array<PianoSynthVoice*, 4> voices {};
+            for (std::size_t index = 0; index < voices.size(); ++index) {
+                auto* voice = new PianoSynthVoice();
+                voice->setVoiceIndex(static_cast<int>(index));
+                voices[index] = voice;
+                synth.addVoice(voice);
+            }
+            synth.setActiveVoiceLimit(static_cast<int>(voices.size()));
+
+            synth.noteOn(1, 60, 0.8f);
+            synth.noteOn(1, 64, 0.8f);
+            synth.noteOn(1, 67, 0.8f);
+            synth.noteOn(1, 72, 0.8f);
+            synth.noteOn(1, 64, 0.9f);
+            expectEquals(voices[1]->getCurrentlyPlayingNote(), 64);
+
+            synth.noteOn(1, 76, 0.9f);
+            expectEquals(voices[1]->getCurrentlyPlayingNote(), 64,
+                         "AUDIT-005:QUAL-009 the just-retriggered voice must not be stolen first");
+            expectEquals(voices[2]->getCurrentlyPlayingNote(), 76);
+        }
+    }
+};
+
+static AudioEngineAuditPhaseATest audioEngineAuditPhaseATest;

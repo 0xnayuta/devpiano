@@ -564,7 +564,6 @@ void RecordingSessionController::recordInitialPresetSnapshot() {
     snapshot.preset = owner.presetFlowSupport->captureCurrentState(owner.keyboardMidiMapper.getLayout().name,
                                                                    owner.presetFlowSupport->getCurrentPresetId());
     snapshot.acoustic = audioEngine.captureAcousticSnapshot();
-    snapshot.acoustic.unaCorda = appSettings.unaCorda;
     recordingEngine.recordPresetChange(snapshot);
 }
 

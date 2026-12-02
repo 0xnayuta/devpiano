@@ -180,9 +180,6 @@ public:
             index = groupEnd;
         }
 
-        if (!cut && cutPending.load(std::memory_order_relaxed)) {
-            cutPending.store(false, std::memory_order_relaxed);
-        }
         sustainChannels.store(heldChannels, std::memory_order_relaxed);
 
         buffer.swapWith(tempBuffer);

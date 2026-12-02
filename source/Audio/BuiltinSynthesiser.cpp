@@ -18,6 +18,8 @@ BuiltinSynthesiser::BuiltinSynthesiser()
 void BuiltinSynthesiser::clearVoices() {
     allNotesOff(0, false);
     voices.clear();
+    voiceStartOrder = {};
+    voiceStartSequence = 0;
 }
 
 int BuiltinSynthesiser::getNumVoices() const noexcept {
@@ -357,6 +359,7 @@ void BuiltinSynthesiser::noteOn(int midiChannel, int midiNoteNumber, float veloc
                 applySoftPedalToVoice(retriggerVoice, midiChannel);
                 retriggerVoice->retriggerNote(velocity);
                 retriggerVoice->setSustainPedalDown(sustainDown);
+                markVoiceStartOrder(retriggerVoice);
                 if (retriggeredCount < retriggeredVoices.size()) {
                     retriggeredVoices[retriggeredCount++] = retriggerVoice;
                 }
@@ -367,6 +370,7 @@ void BuiltinSynthesiser::noteOn(int midiChannel, int midiNoteNumber, float veloc
             if (voice != nullptr) {
                 applySoftPedalToVoice(voice, midiChannel);
                 startVoice(voice, sound, midiChannel, midiNoteNumber, velocity);
+                markVoiceStartOrder(voice);
                 const auto sustainDown = sustainPedalByChannel[static_cast<std::size_t>(midiChannel)];
                 voice->setSustainPedalDown(sustainDown);
             }
@@ -671,6 +675,16 @@ void BuiltinSynthesiser::handleChannelPressure(int midiChannel, int channelPress
 void BuiltinSynthesiser::handleProgramChange([[maybe_unused]] int midiChannel, [[maybe_unused]] int programNumber) {
 }
 
+void BuiltinSynthesiser::markVoiceStartOrder(juce::SynthesiserVoice* voice) noexcept {
+    if (voice == nullptr) {
+        return;
+    }
+    const auto index = voices.indexOf(voice);
+    if (index >= 0 && static_cast<std::size_t>(index) < voiceStartOrder.size()) {
+        voiceStartOrder[static_cast<std::size_t>(index)] = ++voiceStartSequence;
+    }
+}
+
 juce::SynthesiserVoice* BuiltinSynthesiser::findFreeVoice(juce::SynthesiserSound* soundToPlay, int midiChannel,
                                                           int midiNoteNumber, bool stealIfNoneAvailable) const {
     const auto limit = std::clamp(activeVoiceLimit.load(std::memory_order_relaxed), 0, getNumVoices());
@@ -698,7 +712,11 @@ juce::SynthesiserVoice* BuiltinSynthesiser::findVoiceToSteal(juce::SynthesiserSo
     juce::SynthesiserVoice* top = nullptr;
 
     constexpr std::size_t kMaxCandidateVoices = 128;
-    std::array<juce::SynthesiserVoice*, kMaxCandidateVoices> usableVoices {};
+    struct CandidateVoice {
+        juce::SynthesiserVoice* voice = nullptr;
+        std::uint64_t startOrder = 0;
+    };
+    std::array<CandidateVoice, kMaxCandidateVoices> usableVoices {};
     std::size_t usableCount = 0;
     const auto limit = std::clamp(activeVoiceLimit.load(std::memory_order_relaxed), 0, getNumVoices());
 
@@ -706,7 +724,10 @@ juce::SynthesiserVoice* BuiltinSynthesiser::findVoiceToSteal(juce::SynthesiserSo
         auto* voice = voices[index];
         if (voice != nullptr && voice->canPlaySound(soundToPlay)) {
             if (usableCount < kMaxCandidateVoices) {
-                usableVoices[usableCount++] = voice;
+                const auto order = static_cast<std::size_t>(index) < voiceStartOrder.size()
+                    ? voiceStartOrder[static_cast<std::size_t>(index)]
+                    : 0;
+                usableVoices[usableCount++] = { voice, order };
             }
 
             if (!voice->isPlayingButReleased()) {
@@ -726,37 +747,35 @@ juce::SynthesiserVoice* BuiltinSynthesiser::findVoiceToSteal(juce::SynthesiserSo
     }
 
     std::sort(usableVoices.begin(), usableVoices.begin() + static_cast<std::ptrdiff_t>(usableCount),
-              [](const juce::SynthesiserVoice* a, const juce::SynthesiserVoice* b) noexcept {
-                  return a->wasStartedBefore(*b);
-              });
+              [](const CandidateVoice& a, const CandidateVoice& b) noexcept { return a.startOrder < b.startOrder; });
 
     if (top == low) {
         top = nullptr;
     }
 
     for (std::size_t i = 0; i < usableCount; ++i) {
-        auto* voice = usableVoices[i];
+        auto* voice = usableVoices[i].voice;
         if (voice->getCurrentlyPlayingNote() == midiNoteNumber) {
             return voice;
         }
     }
 
     for (std::size_t i = 0; i < usableCount; ++i) {
-        auto* voice = usableVoices[i];
+        auto* voice = usableVoices[i].voice;
         if (voice != low && voice != top && voice->isPlayingButReleased()) {
             return voice;
         }
     }
 
     for (std::size_t i = 0; i < usableCount; ++i) {
-        auto* voice = usableVoices[i];
+        auto* voice = usableVoices[i].voice;
         if (voice != low && voice != top && !voice->isKeyDown()) {
             return voice;
         }
     }
 
     for (std::size_t i = 0; i < usableCount; ++i) {
-        auto* voice = usableVoices[i];
+        auto* voice = usableVoices[i].voice;
         if (voice != low && voice != top) {
             return voice;
         }

@@ -157,6 +157,12 @@ public:
     [[nodiscard]] bool isSustainPedalDown() const noexcept {
         return syncPedalProcessor.isPedalDown();
     }
+    void setSoftPedalDown(bool isDown) noexcept {
+        softPedalDown.store(isDown, std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool isSoftPedalDown() const noexcept {
+        return softPedalDown.load(std::memory_order_relaxed);
+    }
     [[nodiscard]] bool isSyncPedalCutPending() const noexcept {
         return syncPedalProcessor.isCutPending();
     }
@@ -248,6 +254,8 @@ private:
     devpiano::audio::PlaybackIdentityTracker playbackIdentityTracker;
     std::array<std::array<std::array<bool, 128>, 16>, 2> inputNotes {};
     std::array<std::array<std::array<std::uint8_t, 3>, 16>, 2> inputPedals {};
+    std::array<bool, 16> liveSoftPedalSeen {};
+    std::atomic_bool softPedalDown { false };
     bool hasRecordedSoftBaseline = false;
     bool recordedSoftBaseline = false;
     struct LiveMidiEvent {

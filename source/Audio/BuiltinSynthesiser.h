@@ -157,6 +157,10 @@ private:
     // whole-piano pedal tail.
     void allNotesOffInternal(int midiChannel, bool allowTailOff, bool preservePedalState) noexcept;
 
+    // JUCE keeps noteOnTime private. A same-pitch retrigger reuses the voice
+    // without calling startVoice, so track our own recency for stealing.
+    void markVoiceStartOrder(juce::SynthesiserVoice* voice) noexcept;
+
     template <typename FloatType>
     void renderVoicesImpl(juce::AudioBuffer<FloatType>& outputAudio, int startSample, int numSamples) noexcept;
 
@@ -166,6 +170,8 @@ private:
     bool noteStealing = true;
     bool pedalAcousticsEnabled = false;
     std::atomic<int> activeVoiceLimit { devpiano::audio::kDefaultPianoVoiceCount };
+    std::array<std::uint64_t, 128> voiceStartOrder {};
+    std::uint64_t voiceStartSequence = 0;
 
     std::array<int, 17> lastSustainControllerValues {};
     std::array<SoftPedalState, 17> softPedalByChannel {};

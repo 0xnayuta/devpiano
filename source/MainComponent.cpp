@@ -1325,6 +1325,7 @@ void MainComponent::syncUiFromSettings(bool publishPerformanceEvents) {
     applyPerformanceSettingsToUi(appSettings.getPerformanceSettingsView());
     keyboardMidiMapper.setTouchVelocityCurve(appSettings.touchVelocityCurve);
     keyboardMidiMapper.setSoftPedalDown(appSettings.unaCorda, publishPerformanceEvents);
+    audioEngine.setSoftPedalDown(appSettings.unaCorda);
     keyboardMidiMapper.setCadenceDynamicsEnabled(appSettings.cadenceDynamicsEnabled);
     keyboardMidiMapper.setVelocityHumanizerEnabled(appSettings.velocityHumanizeAmount > 0.0001f);
     keyboardMidiMapper.setVelocityHumanizeAmount(appSettings.velocityHumanizeAmount);
@@ -1501,6 +1502,9 @@ std::vector<int> MainComponent::getActivePerformanceChannels() const {
 }
 
 void MainComponent::handlePedalStateChanged(int controllerNumber, bool isDown) {
+    if (controllerNumber == 67) {
+        audioEngine.setSoftPedalDown(isDown);
+    }
     auto* channelTargets = &softActiveChannels;
     if (controllerNumber == 64) {
         channelTargets = &sustainActiveChannels;

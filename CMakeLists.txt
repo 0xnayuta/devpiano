@@ -253,6 +253,7 @@ target_sources(devpiano PRIVATE
     source/Audio/RealtimeExchange.h
     source/Audio/PlaybackIdentityTracker.h
     source/Audio/OrderedMidi.h
+    source/Audio/PedalMerge.h
     source/Audio/SineSynthVoice.h
     source/Audio/PianoDspMath.h
     source/Audio/PianoLidAcoustics.h
@@ -571,6 +572,7 @@ if (BUILD_TESTS)
         source/Audio/RealtimeExchange.h
         source/Audio/PlaybackIdentityTracker.h
         source/Audio/OrderedMidi.h
+        source/Audio/PedalMerge.h
         source/Audio/SineSynthVoice.h
         source/Audio/PianoDspMath.h
         source/Audio/PianoLidAcoustics.h
