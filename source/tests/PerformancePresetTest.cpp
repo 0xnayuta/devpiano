@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "Audio/HammerVoicing.h"
+#include "Core/MusicTheory.h"
 #include "Input/KeyboardMidiMapper.h"
 #include "Layout/PerformancePreset.h"
 #include "TestHelpers.h"
@@ -236,6 +237,138 @@ public:
             }
         });
 
+        testCase("SEC-001 non-finite numeric fields fall back without narrowing UB", [&] {
+            juce::DynamicObject::Ptr root = new juce::DynamicObject();
+            root->setProperty("version", 2);
+            root->setProperty("uuid", "44444444-5555-6666-7777-888888888888");
+            root->setProperty("name", "NonFinite");
+
+            juce::DynamicObject::Ptr keyboard = new juce::DynamicObject();
+            keyboard->setProperty("keySignature", std::numeric_limits<double>::infinity());
+            keyboard->setProperty("colourMode", std::numeric_limits<double>::infinity());
+            keyboard->setProperty("noteDisplay", std::numeric_limits<double>::infinity());
+            keyboard->setProperty("fadeSpeed", std::numeric_limits<double>::infinity());
+            keyboard->setProperty("previewAlpha", std::numeric_limits<double>::infinity());
+            root->setProperty("keyboard", juce::var(keyboard.get()));
+
+            juce::DynamicObject::Ptr acoustics = new juce::DynamicObject();
+            acoustics->setProperty("lidPosition", std::numeric_limits<double>::infinity());
+            acoustics->setProperty("touchVelocityCurve", std::numeric_limits<double>::infinity());
+            root->setProperty("acoustics", juce::var(acoustics.get()));
+
+            juce::DynamicObject::Ptr action = new juce::DynamicObject();
+            action->setProperty("type", "note");
+            action->setProperty("midiNote", std::numeric_limits<double>::infinity());
+            action->setProperty("midiChannel", std::numeric_limits<double>::infinity());
+            action->setProperty("velocity", std::numeric_limits<double>::infinity());
+            juce::DynamicObject::Ptr binding = new juce::DynamicObject();
+            binding->setProperty("keyCode", 65);
+            binding->setProperty("action", juce::var(action.get()));
+            juce::Array<juce::var> bindings;
+            bindings.add(juce::var(binding.get()));
+            juce::DynamicObject::Ptr layout = new juce::DynamicObject();
+            layout->setProperty("bindings", juce::var(bindings));
+            root->setProperty("layout", juce::var(layout.get()));
+
+            auto loaded = performancePresetFromVar(juce::var(root.get()));
+            expect(loaded.has_value(), "non-finite numeric fields must fall back, not crash");
+            if (loaded.has_value()) {
+                expectEquals(loaded->keySignature, 0);
+                expect(loaded->colourMode == devpiano::ui::KeyColourMode::classic);
+                expect(loaded->noteDisplay == devpiano::ui::NoteDisplayMode::doReMi);
+                expectWithinAbsoluteError(loaded->fadeSpeed, 0.92f, 0.0001f);
+                expectWithinAbsoluteError(loaded->previewAlpha, 0.0f, 0.0001f);
+                expectEquals(loaded->layout.bindings.size(), static_cast<std::size_t>(1));
+                if (!loaded->layout.bindings.empty()) {
+                    expectEquals(loaded->layout.bindings[0].action.midiNote, 60);
+                    expectEquals(loaded->layout.bindings[0].action.midiChannel, 1);
+                    expectWithinAbsoluteError(loaded->layout.bindings[0].action.velocity, 1.0f, 0.0001f);
+                }
+            }
+        });
+
+        testCase("ERR-008 missing ChannelMatrix fields keep identity and follow-key defaults", [&] {
+            juce::DynamicObject::Ptr root = new juce::DynamicObject();
+            root->setProperty("version", 2);
+            root->setProperty("uuid", "55555555-6666-7777-8888-999999999999");
+            root->setProperty("name", "SparseMatrix");
+            juce::DynamicObject::Ptr matrix = new juce::DynamicObject();
+            juce::Array<juce::var> channels;
+            for (int i = 0; i < 16; ++i) {
+                juce::DynamicObject::Ptr channel = new juce::DynamicObject();
+                if (i == 0) {
+                    channel->setProperty("transpose", 3);
+                }
+                channels.add(juce::var(channel.get()));
+            }
+            matrix->setProperty("channels", juce::var(channels));
+            root->setProperty("channelMatrix", juce::var(matrix.get()));
+
+            auto loaded = performancePresetFromVar(juce::var(root.get()));
+            expect(loaded.has_value());
+            if (loaded.has_value()) {
+                expect(loaded->channelMatrix.active, "missing active must default to true");
+                expectEquals(static_cast<int>(loaded->channelMatrix.channels[0].outputChannel), 0);
+                expectEquals(static_cast<int>(loaded->channelMatrix.channels[0].transpose), 3);
+                expect(loaded->channelMatrix.channels[0].followKey, "melodic channel keeps follow-key");
+                expectEquals(static_cast<int>(loaded->channelMatrix.channels[9].outputChannel), 9);
+                expect(!loaded->channelMatrix.channels[9].followKey, "channel 10 stays GM percussion bypass");
+            }
+        });
+
+        testCase("QUAL-006 keyCode normalisation rejects invalid and duplicate keys", [&] {
+            auto makeBinding = [](int keyCode) {
+                juce::DynamicObject::Ptr action = new juce::DynamicObject();
+                action->setProperty("type", "note");
+                action->setProperty("midiNote", 60);
+                action->setProperty("midiChannel", 1);
+                action->setProperty("velocity", 1.0);
+                juce::DynamicObject::Ptr binding = new juce::DynamicObject();
+                binding->setProperty("keyCode", keyCode);
+                binding->setProperty("action", juce::var(action.get()));
+                return juce::var(binding.get());
+            };
+            auto makeRoot = [](const juce::Array<juce::var>& bindings) {
+                juce::DynamicObject::Ptr root = new juce::DynamicObject();
+                root->setProperty("version", 2);
+                root->setProperty("uuid", "66666666-7777-8888-9999-aaaaaaaaaaaa");
+                root->setProperty("name", "KeyAdmission");
+                juce::DynamicObject::Ptr layout = new juce::DynamicObject();
+                layout->setProperty("bindings", juce::var(bindings));
+                root->setProperty("layout", juce::var(layout.get()));
+                return juce::var(root.get());
+            };
+
+            juce::Array<juce::var> lowercase;
+            lowercase.add(makeBinding(97)); // 'a' normalises to 'A' (65)
+            auto loaded = performancePresetFromVar(makeRoot(lowercase));
+            expect(loaded.has_value());
+            if (loaded.has_value()) {
+                expectEquals(loaded->layout.bindings[0].keyCode, 65);
+            }
+
+            juce::Array<juce::var> duplicate;
+            duplicate.add(makeBinding(65));
+            duplicate.add(makeBinding(97));
+            expect(!performancePresetFromVar(makeRoot(duplicate)).has_value(),
+                   "normalised duplicate key codes must reject the preset");
+
+            juce::Array<juce::var> invalid;
+            invalid.add(makeBinding(0));
+            expect(!performancePresetFromVar(makeRoot(invalid)).has_value(), "keyCode 0 must be rejected");
+        });
+
+        testCase("ERR-013 key signature pitch classes cover -7..+7", [&] {
+            expectEquals(devpiano::core::keySignaturePitchClass(-7), 5);
+            expectEquals(devpiano::core::keySignaturePitchClass(-6), 6);
+            expectEquals(devpiano::core::keySignaturePitchClass(0), 0);
+            expectEquals(devpiano::core::keySignaturePitchClass(7), 7);
+            for (int ks = -7; ks <= 7; ++ks) {
+                const auto pitchClass = devpiano::core::keySignaturePitchClass(ks);
+                expect(pitchClass >= 0 && pitchClass < 12);
+            }
+        });
+
         testCase("loadPreset rejects keyUp trigger and unknown trigger values (ERR-003)", [&] {
             devpiano::test::ScopedTempDir tempDir("trigger-preset");
 
@@ -431,6 +564,27 @@ public:
     }
 
     void runTest() override {
+        testCase("duplicate preset UUIDs are rejected from the scanned cache", [&] {
+            devpiano::test::ScopedTempDir tempDir("preset-dir-duplicate-uuid");
+
+            auto first = makeFullPreset();
+            first.name = "First Duplicate";
+            first.uuid = "77777777-8888-9999-aaaa-bbbbbbbbbbbb";
+            expect(savePreset(first, tempDir.getChildFile("first.devpiano.preset")));
+
+            auto second = makeFullPreset();
+            second.name = "Second Duplicate";
+            second.uuid = first.uuid;
+            expect(savePreset(second, tempDir.getChildFile("second.devpiano.preset")));
+
+            const auto scanned = scanPresetDirectory(tempDir.get());
+            expectEquals(static_cast<int>(scanned.size()), 1,
+                         "A duplicate permanent identity must not enter the active cache twice");
+            if (!scanned.empty()) {
+                expectEquals(scanned[0].uuid, first.uuid);
+            }
+        });
+
         testCase("scan directory ignores non-preset files and loads valid presets", [&] {
             devpiano::test::ScopedTempDir tempDir("preset-dir-scan");
 
@@ -440,10 +594,12 @@ public:
             // 2. Create two valid preset files
             auto p1 = makeFullPreset();
             p1.name = "Preset Alpha";
+            p1.uuid = "88888888-9999-aaaa-bbbb-cccccccccccc";
             expect(savePreset(p1, tempDir.getChildFile("alpha.devpiano.preset")));
 
             auto p2 = makeFullPreset();
             p2.name = "Preset Beta";
+            p2.uuid = "99999999-aaaa-bbbb-cccc-dddddddddddd";
             expect(savePreset(p2, tempDir.getChildFile("beta.devpiano.preset")));
 
             // 3. Scan directory

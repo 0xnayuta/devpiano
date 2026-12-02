@@ -24,6 +24,13 @@ constexpr const char* doReMiNames[12] = { "1", "#1", "2", "#2", "3", "4", "#4", 
 // Standard note names per semitone
 constexpr const char* noteLetterNames[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
+// Key signature is a semitone offset in -7..+7. The selector and status bar
+// present it by pitch class, so -7 and +5 both map to F, etc.
+[[nodiscard]] inline int keySignaturePitchClass(int keySignature) noexcept {
+    const auto pitchClass = keySignature % 12;
+    return pitchClass < 0 ? pitchClass + 12 : pitchClass;
+}
+
 // Return the display name for a MIDI note in the given mode.
 // Octave convention: C0 starts at MIDI 12.
 //   doReMi/fixedDo offset is relative to C4 (index 4 -> offset "0").

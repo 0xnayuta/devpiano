@@ -7,7 +7,9 @@
 #include "Diagnostics/Log.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <limits>
 #include <unordered_set>
 namespace {
 
@@ -15,6 +17,41 @@ constexpr auto kPresetFileExtension = ".devpiano.preset";
 constexpr auto kMaxPresetFileSizeBytes = 1024 * 1024; // 1 MB (SEC-003)
 
 using PianoAcousticId = devpiano::audio::PianoAcousticId;
+
+[[nodiscard]] bool isNumericVar(const juce::var& v) noexcept {
+    return v.isInt() || v.isInt64() || v.isDouble();
+}
+
+// Preset JSON is untrusted. Convert only finite numbers before narrowing; NaN,
+// Inf and non-numeric values keep the caller's safe default. This prevents
+// undefined static_cast<int> behaviour for payloads such as 1e400.
+[[nodiscard]] double readFiniteNumber(const juce::var& v, double fallback) noexcept {
+    if (!isNumericVar(v)) {
+        return fallback;
+    }
+    const auto value = static_cast<double>(v);
+    return std::isfinite(value) ? value : fallback;
+}
+
+[[nodiscard]] int readClampedInt(const juce::var& v, int minimum, int maximum, int fallback) noexcept {
+    const auto value = readFiniteNumber(v, static_cast<double>(fallback));
+    return static_cast<int>(std::clamp(value, static_cast<double>(minimum), static_cast<double>(maximum)));
+}
+
+[[nodiscard]] float readClampedFloat(const juce::var& v, float minimum, float maximum, float fallback) noexcept {
+    const auto value = readFiniteNumber(v, static_cast<double>(fallback));
+    return static_cast<float>(std::clamp(value, static_cast<double>(minimum), static_cast<double>(maximum)));
+}
+
+[[nodiscard]] bool readBool(const juce::var& v, bool fallback) noexcept {
+    if (v.isBool()) {
+        return static_cast<bool>(v);
+    }
+    if (isNumericVar(v)) {
+        return readFiniteNumber(v, fallback ? 1.0 : 0.0) != 0.0;
+    }
+    return fallback;
+}
 
 [[nodiscard]] juce::Identifier acousticPresetKey(PianoAcousticId id) {
     const auto& descriptor = devpiano::audio::pianoAcousticDescriptor(id);
@@ -72,9 +109,9 @@ using PianoAcousticId = devpiano::audio::PianoAcousticId;
     devpiano::core::KeyAction action;
     action.type = devpiano::core::KeyActionType::note;
     action.trigger = devpiano::core::KeyTrigger::keyDown;
-    action.midiNote = static_cast<int>(obj->getProperty("midiNote"));
-    action.midiChannel = static_cast<int>(obj->getProperty("midiChannel"));
-    action.velocity = static_cast<float>(obj->getProperty("velocity"));
+    action.midiNote = readClampedInt(obj->getProperty("midiNote"), 0, 127, action.midiNote);
+    action.midiChannel = readClampedInt(obj->getProperty("midiChannel"), 1, 16, action.midiChannel);
+    action.velocity = readClampedFloat(obj->getProperty("velocity"), 0.0f, 1.0f, action.velocity);
     return action;
 }
 
@@ -101,7 +138,12 @@ using PianoAcousticId = devpiano::audio::PianoAcousticId;
     }
 
     devpiano::core::KeyBinding binding;
-    binding.keyCode = static_cast<int>(obj->getProperty("keyCode"));
+    const auto rawKeyCode = readClampedInt(obj->getProperty("keyCode"), 0, std::numeric_limits<int>::max(), 0);
+    binding.keyCode = devpiano::core::normalisePhysicalKeyCode(rawKeyCode);
+    if (binding.keyCode == 0) {
+        DP_LOG_ERROR("[Preset] admission rejected: invalid or unsupported physical key code");
+        return std::nullopt;
+    }
     binding.displayText = obj->getProperty("displayText").toString();
     binding.action = *actionOpt;
     return binding;
@@ -124,11 +166,11 @@ using PianoAcousticId = devpiano::audio::PianoAcousticId;
         auto* obj = v.getDynamicObject();
         if (obj != nullptr) {
             group.transposeOffset = static_cast<std::int8_t>(
-                juce::jlimit(-12, 12, static_cast<int>(obj->getProperty("transposeOffset"))));
+                readClampedInt(obj->getProperty("transposeOffset"), -12, 12, group.transposeOffset));
             group.octaveShift
-                = static_cast<std::int8_t>(juce::jlimit(-3, 3, static_cast<int>(obj->getProperty("octaveShift"))));
+                = static_cast<std::int8_t>(readClampedInt(obj->getProperty("octaveShift"), -3, 3, group.octaveShift));
             group.channel
-                = static_cast<std::uint8_t>(juce::jlimit(0, 16, static_cast<int>(obj->getProperty("channel"))));
+                = static_cast<std::uint8_t>(readClampedInt(obj->getProperty("channel"), 0, 16, group.channel));
             group.name = obj->getProperty("name").toString();
         }
     }
@@ -149,19 +191,22 @@ using PianoAcousticId = devpiano::audio::PianoAcousticId;
     obj->setProperty("followKey", static_cast<bool>(c.followKey));
     return obj.get();
 }
-[[nodiscard]] devpiano::midi::PerChannelConfig varToChannel(const juce::var& v) {
+[[nodiscard]] devpiano::midi::PerChannelConfig varToChannel(const juce::var& v, int channelIndex) {
     devpiano::midi::PerChannelConfig c;
+    c.outputChannel = static_cast<std::uint8_t>(channelIndex);
+    c.followKey = channelIndex != 9;
     if (v.isObject()) {
         auto* obj = v.getDynamicObject();
         if (obj != nullptr) {
-            c.outputChannel = static_cast<uint8_t>(static_cast<int>(obj->getProperty("outputChannel")));
-            c.transpose = static_cast<int8_t>(static_cast<int>(obj->getProperty("transpose")));
-            c.octaveShift = static_cast<int8_t>(static_cast<int>(obj->getProperty("octaveShift")));
-            c.velocity = static_cast<uint8_t>(static_cast<int>(obj->getProperty("velocity")));
-            c.program = static_cast<uint8_t>(static_cast<int>(obj->getProperty("program")));
-            c.bankMSB = static_cast<uint8_t>(static_cast<int>(obj->getProperty("bankMSB")));
-            c.sustainCC = static_cast<uint8_t>(static_cast<int>(obj->getProperty("sustainCC")));
-            c.followKey = static_cast<bool>(static_cast<int>(obj->getProperty("followKey")));
+            c.outputChannel
+                = static_cast<std::uint8_t>(readClampedInt(obj->getProperty("outputChannel"), 0, 15, channelIndex));
+            c.transpose = static_cast<std::int8_t>(readClampedInt(obj->getProperty("transpose"), -48, 48, 0));
+            c.octaveShift = static_cast<std::int8_t>(readClampedInt(obj->getProperty("octaveShift"), -1, 1, 0));
+            c.velocity = static_cast<std::uint8_t>(readClampedInt(obj->getProperty("velocity"), 0, 127, 64));
+            c.program = static_cast<std::uint8_t>(readClampedInt(obj->getProperty("program"), 0, 127, 0));
+            c.bankMSB = static_cast<std::uint8_t>(readClampedInt(obj->getProperty("bankMSB"), 0, 127, 0));
+            c.sustainCC = static_cast<std::uint8_t>(readClampedInt(obj->getProperty("sustainCC"), 0, 127, 64));
+            c.followKey = readBool(obj->getProperty("followKey"), channelIndex != 9);
         }
     }
     return c;
@@ -191,14 +236,14 @@ using PianoAcousticId = devpiano::audio::PianoAcousticId;
         return cm;
     }
 
-    cm.active = static_cast<bool>(obj->getProperty("active"));
+    cm.active = readBool(obj->getProperty("active"), true);
 
     auto channelsVar = obj->getProperty("channels");
     if (channelsVar.isArray()) {
         auto* arr = channelsVar.getArray();
         auto count = std::min(arr->size(), 16);
         for (int i = 0; i < count; ++i) {
-            cm.channels[static_cast<std::size_t>(i)] = varToChannel((*arr)[i]);
+            cm.channels[static_cast<std::size_t>(i)] = varToChannel((*arr)[i], i);
         }
     }
 
@@ -411,10 +456,15 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
             auto bindingsVar = lo->getProperty("bindings");
             if (bindingsVar.isArray()) {
                 preset.layout.bindings.clear();
+                std::unordered_set<int> seenKeyCodes;
                 for (const auto& bv : *bindingsVar.getArray()) {
                     auto bindingOpt = varToKeyBinding(bv);
                     if (!bindingOpt.has_value()) {
                         DP_LOG_ERROR("[Preset] admission rejected: contains unsupported or invalid key binding");
+                        return std::nullopt;
+                    }
+                    if (!seenKeyCodes.insert(bindingOpt->keyCode).second) {
+                        DP_LOG_ERROR("[Preset] admission rejected: duplicate physical key code");
                         return std::nullopt;
                     }
                     preset.layout.bindings.push_back(*bindingOpt);
@@ -432,33 +482,32 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
                 }
             }
             if (lo->hasProperty("activeGroupIndex")) {
-                preset.layout.activeGroupIndex
-                    = static_cast<std::uint8_t>(juce::jlimit(0, static_cast<int>(preset.layout.groups.size() - 1),
-                                                             static_cast<int>(lo->getProperty("activeGroupIndex"))));
+                preset.layout.activeGroupIndex = static_cast<std::uint8_t>(readClampedInt(
+                    lo->getProperty("activeGroupIndex"), 0, static_cast<int>(preset.layout.groups.size()) - 1, 0));
             }
             if (lo->hasProperty("regionA_channel")) {
                 preset.layout.regionA.channel = static_cast<std::uint8_t>(
-                    juce::jlimit(0, 16, static_cast<int>(lo->getProperty("regionA_channel"))));
+                    readClampedInt(lo->getProperty("regionA_channel"), 0, 16, preset.layout.regionA.channel));
             }
             if (lo->hasProperty("regionA_transpose")) {
-                preset.layout.regionA.transposeOffset = static_cast<std::int8_t>(
-                    juce::jlimit(-12, 12, static_cast<int>(lo->getProperty("regionA_transpose"))));
+                preset.layout.regionA.transposeOffset = static_cast<std::int8_t>(readClampedInt(
+                    lo->getProperty("regionA_transpose"), -12, 12, preset.layout.regionA.transposeOffset));
             }
             if (lo->hasProperty("regionA_octave")) {
                 preset.layout.regionA.octaveShift = static_cast<std::int8_t>(
-                    juce::jlimit(-3, 3, static_cast<int>(lo->getProperty("regionA_octave"))));
+                    readClampedInt(lo->getProperty("regionA_octave"), -3, 3, preset.layout.regionA.octaveShift));
             }
             if (lo->hasProperty("regionB_channel")) {
                 preset.layout.regionB.channel = static_cast<std::uint8_t>(
-                    juce::jlimit(0, 16, static_cast<int>(lo->getProperty("regionB_channel"))));
+                    readClampedInt(lo->getProperty("regionB_channel"), 0, 16, preset.layout.regionB.channel));
             }
             if (lo->hasProperty("regionB_transpose")) {
-                preset.layout.regionB.transposeOffset = static_cast<std::int8_t>(
-                    juce::jlimit(-12, 12, static_cast<int>(lo->getProperty("regionB_transpose"))));
+                preset.layout.regionB.transposeOffset = static_cast<std::int8_t>(readClampedInt(
+                    lo->getProperty("regionB_transpose"), -12, 12, preset.layout.regionB.transposeOffset));
             }
             if (lo->hasProperty("regionB_octave")) {
                 preset.layout.regionB.octaveShift = static_cast<std::int8_t>(
-                    juce::jlimit(-3, 3, static_cast<int>(lo->getProperty("regionB_octave"))));
+                    readClampedInt(lo->getProperty("regionB_octave"), -3, 3, preset.layout.regionB.octaveShift));
             }
         }
     }
@@ -481,10 +530,8 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
                 if (!aco->hasProperty(key)) {
                     return;
                 }
-                const auto value = static_cast<double>(aco->getProperty(key));
-                // NaN 视为无效输入保留现值；正负溢出仍收敛到描述符端点，
-                // 与旧版 jlimit/clampReferencePitch 的端点语义一致。
-                if (std::isnan(value)) {
+                const auto value = readFiniteNumber(aco->getProperty(key), std::numeric_limits<double>::quiet_NaN());
+                if (!std::isfinite(value)) {
                     return;
                 }
                 target = static_cast<float>(clampAcousticPresetValue(id, value));
@@ -494,8 +541,8 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
                 if (!aco->hasProperty(key)) {
                     return;
                 }
-                const auto value = static_cast<double>(aco->getProperty(key));
-                if (std::isnan(value)) {
+                const auto value = readFiniteNumber(aco->getProperty(key), std::numeric_limits<double>::quiet_NaN());
+                if (!std::isfinite(value)) {
                     return;
                 }
                 target = clampAcousticPresetValue(id, value);
@@ -503,7 +550,7 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
             const auto applyBool = [&](PianoAcousticId id, bool& target) {
                 const auto key = acousticPresetKey(id);
                 if (aco->hasProperty(key)) {
-                    target = static_cast<bool>(aco->getProperty(key));
+                    target = readBool(aco->getProperty(key), target);
                 }
             };
             const auto applyEnum = [&](PianoAcousticId id, auto& target) {
@@ -511,9 +558,9 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
                 if (!aco->hasProperty(key)) {
                     return;
                 }
-                // 先走 double 域，避免 1e400 之类的 var 直接转 int（UB）。
-                const auto raw = static_cast<double>(aco->getProperty(key));
-                if (std::isnan(raw)) {
+                // 先走有限 double 域，避免 1e400 等 var 直接转 int（UB）。
+                const auto raw = readFiniteNumber(aco->getProperty(key), std::numeric_limits<double>::quiet_NaN());
+                if (!std::isfinite(raw)) {
                     return;
                 }
                 const auto clamped = clampAcousticPresetValue(id, raw);
@@ -567,25 +614,21 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
     if (layersVar.isObject()) {
         if (auto* lay = layersVar.getDynamicObject()) {
             if (lay->hasProperty("enabled")) {
-                preset.layers.enabled = static_cast<bool>(lay->getProperty("enabled"));
+                preset.layers.enabled = readBool(lay->getProperty("enabled"), preset.layers.enabled);
             }
             if (lay->hasProperty("pianoEnabled")) {
-                preset.layers.pianoEnabled = static_cast<bool>(lay->getProperty("pianoEnabled"));
+                preset.layers.pianoEnabled = readBool(lay->getProperty("pianoEnabled"), preset.layers.pianoEnabled);
             }
             if (lay->hasProperty("pluginEnabled")) {
-                preset.layers.pluginEnabled = static_cast<bool>(lay->getProperty("pluginEnabled"));
+                preset.layers.pluginEnabled = readBool(lay->getProperty("pluginEnabled"), preset.layers.pluginEnabled);
             }
             if (lay->hasProperty("pianoGain")) {
-                const auto val = static_cast<double>(lay->getProperty("pianoGain"));
-                if (std::isfinite(val)) {
-                    preset.layers.pianoGain = juce::jlimit(0.0f, 1.0f, static_cast<float>(val));
-                }
+                preset.layers.pianoGain
+                    = readClampedFloat(lay->getProperty("pianoGain"), 0.0f, 1.0f, preset.layers.pianoGain);
             }
             if (lay->hasProperty("pluginGain")) {
-                const auto val = static_cast<double>(lay->getProperty("pluginGain"));
-                if (std::isfinite(val)) {
-                    preset.layers.pluginGain = juce::jlimit(0.0f, 1.0f, static_cast<float>(val));
-                }
+                preset.layers.pluginGain
+                    = readClampedFloat(lay->getProperty("pluginGain"), 0.0f, 1.0f, preset.layers.pluginGain);
             }
         }
     }
@@ -596,31 +639,28 @@ std::optional<PerformancePreset> performancePresetFromVar(const juce::var& v) {
         auto* kbo = kbVar.getDynamicObject();
         if (kbo != nullptr) {
             if (kbo->hasProperty("keySignature")) {
-                preset.keySignature = juce::jlimit(-7, 7, static_cast<int>(kbo->getProperty("keySignature")));
+                preset.keySignature = readClampedInt(kbo->getProperty("keySignature"), -7, 7, preset.keySignature);
             }
             if (kbo->hasProperty("midiTranspose")) {
-                preset.midiTranspose = static_cast<bool>(kbo->getProperty("midiTranspose"));
+                preset.midiTranspose = readBool(kbo->getProperty("midiTranspose"), preset.midiTranspose);
             }
             if (kbo->hasProperty("colourMode")) {
-                int cm = static_cast<int>(kbo->getProperty("colourMode"));
-                if (cm < 0 || cm > static_cast<int>(devpiano::ui::KeyColourMode::harmony)) {
-                    cm = static_cast<int>(devpiano::ui::KeyColourMode::classic);
-                }
-                preset.colourMode = static_cast<devpiano::ui::KeyColourMode>(cm);
+                preset.colourMode = static_cast<devpiano::ui::KeyColourMode>(readClampedInt(
+                    kbo->getProperty("colourMode"), 0, static_cast<int>(devpiano::ui::KeyColourMode::harmony),
+                    static_cast<int>(preset.colourMode)));
             }
             if (kbo->hasProperty("noteDisplay")) {
-                int nd = static_cast<int>(kbo->getProperty("noteDisplay"));
-                if (nd < 0 || nd > static_cast<int>(devpiano::ui::NoteDisplayMode::noteName)) {
-                    nd = static_cast<int>(devpiano::ui::NoteDisplayMode::doReMi);
-                }
-                preset.noteDisplay = static_cast<devpiano::ui::NoteDisplayMode>(nd);
+                preset.noteDisplay = static_cast<devpiano::ui::NoteDisplayMode>(readClampedInt(
+                    kbo->getProperty("noteDisplay"), 0, static_cast<int>(devpiano::ui::NoteDisplayMode::noteName),
+                    static_cast<int>(preset.noteDisplay)));
             }
             if (kbo->hasProperty("fadeSpeed")) {
-                preset.fadeSpeed
-                    = devpiano::ui::KeyboardSettings::clampFadeSpeed(static_cast<float>(kbo->getProperty("fadeSpeed")));
+                const auto fade = readClampedFloat(kbo->getProperty("fadeSpeed"), 0.0f, 1.0f, preset.fadeSpeed);
+                preset.fadeSpeed = devpiano::ui::KeyboardSettings::clampFadeSpeed(fade);
             }
             if (kbo->hasProperty("previewAlpha")) {
-                preset.previewAlpha = juce::jlimit(0.0f, 1.0f, static_cast<float>(kbo->getProperty("previewAlpha")));
+                preset.previewAlpha
+                    = readClampedFloat(kbo->getProperty("previewAlpha"), 0.0f, 1.0f, preset.previewAlpha);
             }
             // customKeyLabels (sparse array)
             auto labelsVar = kbo->getProperty("customKeyLabels");
@@ -879,8 +919,9 @@ std::vector<PerformancePreset> scanPresetDirectory(const juce::File& dir) {
         if (loaded.has_value()) {
             const auto uuidStr = loaded->uuid.toStdString();
             if (!uuidStr.empty() && !seenUuids.insert(uuidStr).second) {
-                DP_LOG_WARN("[Preset] Duplicate preset UUID detected: " + loaded->uuid
+                DP_LOG_WARN("[Preset] Duplicate preset UUID rejected from cache: " + loaded->uuid
                             + " in file: " + entry.getFullPathName());
+                continue;
             }
             results.push_back(*loaded);
         }
