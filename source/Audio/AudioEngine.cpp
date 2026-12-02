@@ -129,6 +129,14 @@ void AudioEngine::prepareToPlay(int samplesPerBlockExpected, double sampleRate) 
 
     if (endpoint.isHostedPlugin()) {
         pluginHost->prepareToPlay(sampleRate, samplesPerBlockExpected);
+        // 插件可能在 prepareToPlay 后才发布真实延迟；按初始延迟分配的
+        // 容量会过小，导致每个音频块都 fault。prepare 后重新取延迟并扩容。
+        const auto preparedLatency = endpoint.hostedInstance->getLatencySamples();
+        const auto preparedDelayCapacity = devpiano::audio::calculateDelayCapacity(preparedLatency);
+        if (preparedDelayCapacity > pianoDelayLine.getCapacity()) {
+            pianoDelayLine.prepare(preparedDelayCapacity, 2);
+        }
+        pianoDelayLine.setDelay(devpiano::audio::sanitizePluginLatency(preparedLatency));
     }
 
     const bool isCountIn
