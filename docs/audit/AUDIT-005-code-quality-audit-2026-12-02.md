@@ -25,7 +25,7 @@
 | 审计日期 | 2026-12-02 |
 | 审计基线 | `main` @ `dc7f0268919638d290d32bac7df29aa83c9f2a7a`；工作树 `git status --porcelain` 为空，无用户未提交改动 |
 | 审计人 | devpiano-audit；主审 + 6 个只读切片（Audio、Recording/Export、UI/jive、Input/Layout/Core/Settings、Plugin/Main、tests） |
-| 复审状态 | 初次（新基线全量审计）；2026-12-02 Phase A 复审：7 项关闭（P1 1、P2 4、P3 2）；AUDIT-004 的 54 项在已知复核区逐项复核 |
+| 复审状态 | 初次（新基线全量审计）；2026-12-02 Phase A 复审：7 项关闭；Phase B 复审：10 项关闭（P2 7、P3 3）；AUDIT-004 的 54 项在已知复核区逐项复核 |
 
 ### 0.2 风险与状态汇总
 
@@ -33,9 +33,9 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | P0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | P1 | 26 | 0 | 0 | 2 | 0 | 24 |
-| P2 | 52 | 22 | 0 | 0 | 0 | 30 |
-| P3 | 29 | 24 | 0 | 0 | 0 | 5 |
-| **合计** | 107 | 46 | 0 | 2 | 0 | 59 |
+| P2 | 52 | 15 | 0 | 0 | 0 | 37 |
+| P3 | 29 | 21 | 0 | 0 | 0 | 8 |
+| **合计** | 107 | 36 | 0 | 2 | 0 | 69 |
 
 来源分开列示：
 
@@ -50,10 +50,10 @@
 ### 0.3 关键结论
 
 - 总体评级：**B**。核心实时路径、文件准入/事务、发音身份与工程门禁保持稳健；测试体系存在若干“显示 PASS 但未触达生产消费者”的假绿缺口，插件扫描/窗口尺寸路径有可感知的性能与兼容性边界。
-- 当前是否适合继续新增功能：**有条件**。Phase A（暂停 Seek、实时边界、Sync Pedal cut、CC67 合并、Seek 恢复开销、快照与偷声部）已关闭并有回归；仍建议先完成 Phase B 的预设失败/数值准入与 Phase C 的插件生命周期，再推进新阶段。
+- 当前是否适合继续新增功能：**有条件**。Phase A（实时边界/播放）与 Phase B（预设失败、UUID、数值准入、缺字段默认、调号与 keyCode）已关闭并有回归；仍建议先完成 Phase C 的插件生命周期与扫描，再推进新功能。
 - 当前是否建议优先重构：**否**。无需全局重写；`MainComponent` 的职责残留属 P3，可在拆分 controller 接口时渐进收敛。
-- 最大风险：预设删除失败仍回退 Default 并提示成功（ERR-005）；预设 JSON 数值未校验（SEC-001）；插件目录选择器裸 `this`（ERR-001）；mono 输入插件总线失败（ERR-002）；启动默认预设覆盖 Settings 显示字段（ARCH-002）。
-- 下一步最高优先级：Phase B（ERR-005、SEC-001、ERR-006、ERR-008、ERR-013、ERR-021），随后 Phase C（ERR-001、ERR-002、ERR-003、PERF-001、OBS-001/002）。
+- 最大风险：插件目录选择器裸 `this`（ERR-001）；mono 输入插件总线失败（ERR-002）；pedal/黑名单失败静默（ERR-003/OBS-001）；扫描 UI 与窗口 resize 的 O(n²)/深拷贝（PERF-001/PERF-002）；首次启动同步扫描（OBS-002）。
+- 下一步最高优先级：Phase C（ERR-001、ERR-002、ERR-003、PERF-001、OBS-001、OBS-002、DOC-002），随后 Phase D/E。
 
 ### 0.4 重点发现
 
@@ -62,11 +62,11 @@
 | `AUDIT-005:ERR-001` | P2 | 未处理 | 插件目录选择器异步回调裸捕获 `this` | 生命周期缺陷静态确认；回调时序触发未实测 |
 | `AUDIT-005:ERR-002` | P2 | 未处理 | `configureDefaultBuses` 强制主输入为 stereo | 单声道输入插件加载/离线导出整体失败；需插件触发 |
 | `AUDIT-005:ERR-020` | P1 | 已关闭 | 暂停态 Seek 恢复播放被旧游标覆盖 | 已改为暂停 Seek 存 idle target、恢复优先 idle target；控制器级回归见 EVID-012 |
-| `AUDIT-005:ERR-005` | P2 | 未处理 | 删除预设失败仍回退 Default 并提示成功 | 文件删除失败时当前会话被覆盖；违反失败保持契约 |
-| `AUDIT-005:SEC-001` | P2 | 未处理 | 预设 JSON 数值字段未校验即转整数 | `1e400`/超范围值触发未定义行为或位域静默截断 |
+| `AUDIT-005:ERR-005` | P2 | 已关闭 | 删除预设失败仍回退 Default 并提示成功 | 删除失败保持当前会话并显示错误；不进入 Default 回退 |
+| `AUDIT-005:SEC-001` | P2 | 已关闭 | 预设 JSON 数值字段未校验即转整数 | 先转有限 double 再限幅/转整数；非有限值保留默认；回归见 EVID-013 |
 | `AUDIT-005:ERR-014` | P2 | 已关闭 | Sync Pedal 块内新武装的 cut 被清除未消费 | 块尾无条件清除已删除；cut 保留到下一次 attack；静态复审 |
 | `AUDIT-005:ERR-015` | P2 | 已关闭 | 预设边界事件先于声学快照应用 | 快照先于边界 MIDI 应用，同采样现场事件不再计入 pre-boundary；回归见 EVID-012 |
-| `AUDIT-005:ARCH-002` | P2 | 未处理 | 启动默认预设覆盖 Settings 键盘显示字段 | 无用户预设时颜色/音名/标签在重启后丢失 |
+| `AUDIT-005:ARCH-002` | P2 | 已关闭 | 启动默认预设覆盖 Settings 键盘显示字段 | 启动回退 Default 时保留 Settings 的颜色/音名/余晖/逐键标签 |
 | `AUDIT-005:PERF-001` | P2 | 未处理 | 扫描每步全量重建插件面板并落盘 | O(n²) UI 重建 + n 次设置写入 |
 | `AUDIT-005:PERF-002` | P2 | 未处理 | 每次窗口 resize 深拷贝 SettingsModel 与 XML | 拖动窗口时重复序列化与拷贝 |
 | `AUDIT-005:OBS-001` | P2 | 未处理 | 黑名单插件被静默跳过且摘要误导 | 日志称 deferred，实际 `scanAndAddFile` 直接跳过 |
@@ -364,6 +364,7 @@ source/
 | EVID-010 | DOC-003；静态确认 | 同上 | 文档路径 | 文档 `source/...` 与实际文件比对 | 路径存在 | `KeyboardViewport.{h,cpp}` 实际仅 `.h`；`StatusBarMidiDot.{h,cpp}` 实际仅 `.h`；`native/ColourSwatchButton.*` 实际在 `source/UI/` | 仅现行功能文档；历史 archive 不据此改写 |
 | EVID-011 | 5.5 ID 覆盖；静态确认 | 同上 | 第 8 章 8.1 表 + 8.2 中已缓解项 + 第 5 章路线 | 内联 Python 提取 `AUDIT-005:*` 与 `AUDIT-004:THR-001`/`PERF-001`，集合比较 | 非已关闭项全部出现在路线 | 53 新 + 2 已缓解 = 55；路线 55；缺失 0、多余 0、重复 0 | 解析按表格 ID 文本；不替代人工语义复核 |
 | EVID-012 | Phase A 复审；运行确认 | `main` @ `dca3f2c` + `1556c87`；Windows 镜像 Debug | Phase A 7 项 | `./scripts/dev.sh win-build`；`./scripts/dev.sh win-test`；定向 `--name "AudioEngine: AUDIT-005 phase A boundaries"`、`--name "RecordingEngine: sample and identity boundaries"`、`--name "RecordingFlow: command selection state machine"`；`./scripts/dev.sh format --check`；`./scripts/dev.sh tidy --all` | Debug 构建、默认 CTest、定向套件与门禁通过 | `win-build` exit 0（5 步）；`win-test` CTest 1/1 Passed 41.22 s；定向套件 Passed 11 / 309 / 52，Failed 0；`format --check` exit 0；`tidy --all` exit 0（148 TU） | 仅 Debug 与默认测试类别；ERR-014 的块内并发竞态无确定性注入，保留静态修复证据；未执行 Release、GUI、商业插件或声卡 |
+| EVID-013 | Phase B 复审；运行确认 | `main` @ `06f1ae1` + `90dfda3` + `a80cd73`；Windows 镜像 Debug | Phase B 10 项 | `./scripts/dev.sh win-build`；`./scripts/dev.sh win-test`；定向 `--name "PerformancePreset: save/load round-trip"`、`--name "PerformancePreset: directory scan and cache consistency"`、`--name "MidiTrackMergeEngine"`；`./scripts/dev.sh tidy`（仅变更文件，非全量） | 数据准入、扫描、MIDI 重映射与默认门禁通过 | `win-build` exit 0；`win-test` CTest 1/1 Passed 37.79 s；定向套件 Passed 930 / 9 / 97，Failed 0；增量 tidy exit 0（48.8 s） | 仅 Debug；ERR-005/ARCH-002/QUAL-005/QUAL-007 依赖 MainComponent/原生弹窗，保留静态确认；按用户要求未运行全量 tidy、Release、GUI、商业插件或声卡 |
 
 ### 4.5 待用户手工验证清单
 
@@ -403,23 +404,23 @@ source/
 - [ ] `AUDIT-005:OBS-002`：首次启动扫描改为分片/异步并显示进度，避免构造期同步阻塞。
 - [ ] `AUDIT-005:OBS-003`：状态栏用预设名称（通过 UUID 查缓存）替代 UUID。
 - [ ] `AUDIT-005:TEST-001`：为 `RecordingSessionController` 的生产命令层增加无头消费者测试（count-in 取消、导出取消、Take 绑定保持）。
-- [ ] `AUDIT-005:ARCH-002`：启动回退 Default 时不覆盖 Settings 的键盘显示/逐键自定义；统一显示字段的唯一来源或明确清除 Settings 字段。
-- [ ] `AUDIT-005:ERR-005`：删除失败时保持当前会话与预设绑定，不显示成功消息；失败路径显式提示。
-- [ ] `AUDIT-005:ERR-006`：导入/扫描拒绝或重新分配重复 UUID；索引激活也走 UUID 唯一性校验。
-- [ ] `AUDIT-005:SEC-001`：预设数值字段先转有限 `double`、clamp 到目标范围，再转整数/位域；拒绝 NaN/Inf/超范围。
-- [ ] `AUDIT-005:ERR-008`：预设 ChannelMatrix 缺字段时使用恒等映射/默认 followKey/active=true，与 Settings 序列化一致。
+- [x] `AUDIT-005:ARCH-002`：启动回退 Default 时不覆盖 Settings 的键盘显示/逐键自定义；统一显示字段的唯一来源或明确清除 Settings 字段。
+- [x] `AUDIT-005:ERR-005`：删除失败时保持当前会话与预设绑定，不显示成功消息；失败路径显式提示。
+- [x] `AUDIT-005:ERR-006`：导入/扫描拒绝或重新分配重复 UUID；索引激活也走 UUID 唯一性校验。
+- [x] `AUDIT-005:SEC-001`：预设数值字段先转有限 `double`、clamp 到目标范围，再转整数/位域；拒绝 NaN/Inf/超范围。
+- [x] `AUDIT-005:ERR-008`：预设 ChannelMatrix 缺字段时使用恒等映射/默认 followKey/active=true，与 Settings 序列化一致。
 - [ ] `AUDIT-005:ERR-009`：关闭 Settings/插件 Editor 后对账 `heldKeys` 与 CC64/66/67，避免悬挂音/持续踏板。
 - [ ] `AUDIT-005:ERR-010`：`handleConfirm` 前检查 `completed`，确认/取消回调只触发一次。
 - [ ] `AUDIT-005:ERR-011`：`closeAsync` 记录窗口身份/序号，关闭前校验仍是同一窗口。
 - [ ] `AUDIT-005:ERR-012`：`buildJiveUi` 入口统一置空控件指针，失败分支不保留悬空指针。
-- [ ] `AUDIT-005:ERR-013`：调号下拉与 `keySignatureToString` 覆盖 -7..+7，补 -6/-7/+7。
+- [x] `AUDIT-005:ERR-013`：调号下拉与 `keySignatureToString` 覆盖 -7..+7，补 -6/-7/+7。
 - [x] `AUDIT-005:ERR-014`：`setPedalDown(false)` 的 cut 不被块尾丢弃；块内新武装的 cut 必须在下一次处理中消费。
 - [x] `AUDIT-005:ERR-015`：预设边界先应用声学快照再派发同采样事件，与离线路径一致。
 - [x] `AUDIT-005:ERR-016`：录制预设的 unaCorda 基线不覆盖现场 CC67；明确现场/回放踏板合并语义并加回归。
 - [ ] `AUDIT-005:RES-003`：`.devpiano` 的 presets/events 数组先校验元素上限再 `reserve`；捕获 `bad_alloc` 并保持会话。
 - [ ] `AUDIT-005:RES-004`：为导入事件数与播放缓冲设独立上限，避免 take 复制 + 8 个 MIDI 缓冲 + 按字节 reserve 的内存放大。
 - [x] `AUDIT-005:PERF-004`：Seek/循环回跳的通道状态恢复改为增量/缓存，避免音频线程 O(N) 扫描与突发约 2k 控制器事件。
-- [ ] `AUDIT-005:ERR-021`：`autoAssignIfSingleChannel` 不重映射无音符轨的 CC/Program，保持独立踏板/控制器轨作用于原通道。
+- [x] `AUDIT-005:ERR-021`：`autoAssignIfSingleChannel` 不重映射无音符轨的 CC/Program，保持独立踏板/控制器轨作用于原通道。
 
 ### 5.4 后续优化（P3）
 
@@ -443,9 +444,9 @@ source/
 - [ ] `AUDIT-005:OBS-005`：`play-btn` 纳入 `refreshTitles`，语言切换后刷新标题。
 - [ ] `AUDIT-005:PERF-003`：`TimelineBar::setTimeline` 仅在位置/长度/循环变化时 repaint。
 - [ ] `AUDIT-005:QUAL-003`：`ComponentFactory::set` 覆盖语义明确化，去重 ViewHost 与 registry 的重复注册。
-- [ ] `AUDIT-005:QUAL-005`：重命名仅在 `currentPresetId == presetUuid` 时更新当前身份。
-- [ ] `AUDIT-005:QUAL-006`：预设 keyCode 准入时调用 `normalisePhysicalKeyCode` 并拒绝 0/重复。
-- [ ] `AUDIT-005:QUAL-007`：Group 切换纳入 Settings/预设持久化或明确不持久化。
+- [x] `AUDIT-005:QUAL-005`：重命名仅在 `currentPresetId == presetUuid` 时更新当前身份。
+- [x] `AUDIT-005:QUAL-006`：预设 keyCode 准入时调用 `normalisePhysicalKeyCode` 并拒绝 0/重复。
+- [x] `AUDIT-005:QUAL-007`：Group 切换纳入 Settings/预设持久化或明确不持久化。
 - [x] `AUDIT-005:QUAL-008`：`captureAcousticSnapshot` 直接采集 unaCorda，删除两个调用点补丁。
 - [x] `AUDIT-005:QUAL-009`：同音 retrigger 同步更新 `noteOnTime`，避免刚重击声部被优先偷取。
 - [ ] `AUDIT-005:ARCH-003`：`openFromFile` 单次解析同时产出 take 与 metadata，避免双倍 IO 与跨版本错配窗口。
@@ -455,7 +456,7 @@ source/
 从第 8 章正式表与已知复核区提取全部非已关闭项，与上述路线项去重排序后用 `comm` 比较。本轮非已关闭项为 53 个新问题 + 2 个已缓解历史项（`AUDIT-004:THR-001`、`AUDIT-004:PERF-001`）；52 个已关闭历史项不进入未闭环集合。
 
 - 初审时非已关闭唯一项 / 路线引用唯一项：55 / 55。
-- Phase A 复审关闭 7 项后，第 8 章非已关闭项为 48（46 新 + 2 已缓解）；路线保留 7 项关闭记录，不重复计入未闭环集合。
+- Phase A 复审关闭 7 项、Phase B 复审关闭 10 项后，第 8 章非已关闭项为 38（36 新 + 2 已缓解）；路线保留关闭记录，不重复计入未闭环集合。
 - 重复 / 缺失 / 多余：0 / 0 / 0（比较命令与输出见 EVID-011）。
 - 已缓解项在路线中保留复审时间与重开条件：下一次本地化/预设小阶段验收及下一次 JUCE 或插件事件路径变更前复核 `THR-001`、`PERF-001`。
 
@@ -503,7 +504,15 @@ source/
 - 关闭项：`ERR-020`（暂停 Seek 存 idle target、恢复优先 idle target）、`ERR-014`（删除块尾无条件 cut 清除）、`ERR-015`（快照先于边界 MIDI，同采样现场事件不再计入 pre-boundary）、`ERR-016`（现场 CC67 一旦出现即优先于录制基线）、`PERF-004`（2048 事件 checkpoint + 只扫描尾部 + 仅发非默认控制器）、`QUAL-008`（快照直接采集 unaCorda，删除调用点补丁）、`QUAL-009`（retrigger 刷新窃取排序）。
 - 直接验证：`AudioEngine: AUDIT-005 phase A boundaries` Passed 11；`RecordingEngine: sample and identity boundaries` Passed 309；`RecordingFlow: command selection state machine` Passed 52；默认 CTest 1/1 Passed 41.22 s；`win-build`、`format --check`、`tidy --all` 均 exit 0（EVID-012）。
 - 限制：`ERR-014` 的触发依赖音频块内并发 `setPedalDown(false)`，现有套件无确定性注入点；以删除块尾清除的静态证明 + SyncPedal 既有回归确认，未冒充运行竞态复现。未执行 Release、真实 GUI、商业插件或物理声卡。
-- 状态变化：7 项由未处理改为已关闭；第 8 章非已关闭项降至 48（46 新 + 2 已缓解）。Phase B–F 未开始。
+- 状态变化：7 项由未处理改为已关闭；第 8 章非已关闭项降至 48（46 新 + 2 已缓解）。Phase B 见 7.3；Phase C–F 未开始。
+
+### 7.3 Phase B 修复复审（2026-12-02）
+
+- 复审基线：Phase B 代码提交 `06f1ae1`、`90dfda3`、`a80cd73`；复审前工作树干净。
+- 关闭项：`ERR-005`（删除失败保持会话并报错）、`SEC-001`（有限 double/限幅后再转整数）、`ERR-006`（扫描/导入拒绝重复 UUID，索引激活校验歧义）、`ERR-008`（ChannelMatrix 缺字段使用恒等/active/follow-key 默认）、`ERR-013`（调号按音级覆盖 -7..+7）、`ERR-021`（autoAssign 保留无音符控制器轨原通道）、`ARCH-002`（启动 Default 保留 Settings 显示字段）、`QUAL-005`（重命名仅当前预设重绑）、`QUAL-006`（keyCode 规范化并拒绝 0/重复）、`QUAL-007`（切组触发设置与当前预设保存）。
+- 直接验证：`PerformancePreset: save/load round-trip` Passed 930；`PerformancePreset: directory scan and cache consistency` Passed 9；`MidiTrackMergeEngine` Passed 97；默认 CTest 1/1 Passed 37.79 s；`win-build` 与增量 `tidy` exit 0（EVID-013）。
+- 限制：`ERR-005`/`ARCH-002`/`QUAL-005`/`QUAL-007` 依赖 `MainComponent` 与原生弹窗，保留静态代码复审；未运行全量 tidy、Release、真实 GUI、商业插件或物理声卡。
+- 状态变化：10 项由未处理改为已关闭；第 8 章非已关闭项降至 38（36 新 + 2 已缓解）。Phase C–F 未开始。
 
 ---
 
@@ -534,16 +543,16 @@ source/
 | `AUDIT-005:DOC-001` | 文档/国际化 | `zh_CN.loc` 缺 `No usable VST3 scan directories...` 键 | P3 | 未处理 | 新发现 | 静态确认 | 中文界面路径为空/无效时显示英文摘要 | `source/Plugin/PluginOperationController.cpp:129-131`；`source/Locale/zh_CN.loc:211-240` 无对应键；EVID-008 只覆盖字面量 `TRANS` | - | zh-CN 清空路径并 Scan | 补齐词条 |
 | `AUDIT-005:DOC-002` | 文档/契约 | `PluginHost.h` 线程契约注释未列设备启动回调例外 | P3 | 未处理 | 新发现 | 静态确认 | 注释称所有 mutation 必须经守卫，实际设备启动回调直接 `prepareToPlay` | `source/Plugin/PluginHost.h:9-16`；`source/Audio/AudioEngine.cpp:129-130` | - | 对照 JUCE 设备启动线程与守卫语义 | 修订注释或收紧实现 |
 | `AUDIT-005:DOC-003` | 文档 | 现行 UI 文档的 native 组件路径漂移 | P3 | 未处理 | 新发现 | 静态确认 | 指向不存在的 `.cpp`/错误目录 | `docs/reference/features/declarative-ui-and-theming.md:204,208,209`；实际 `source/UI/native/KeyboardViewport.h`、`StatusBarMidiDot.h`、`source/UI/ColourSwatchButton.*`；EVID-010 | - | 文档路径存在性扫描 | 修正为实际路径 |
-| `AUDIT-005:ARCH-002` | 架构/持久化 | 启动默认预设覆盖 Settings 键盘显示字段 | P2 | 未处理 | 新发现 | 静态确认 | 无用户预设时颜色/音名/余晖/逐键标签在重启后回退 Default 并写回 Settings | `source/Layout/PresetFlowSupport.cpp:130-137,226-231`；`source/MainComponent.cpp` 析构 `saveSettingsNow()` | - | 用非默认 Settings 启动且无预设复现覆盖 | 启动回退不写显示字段，或统一唯一来源 |
-| `AUDIT-005:ERR-005` | 错误处理/持久化 | 删除预设文件失败仍回退 Default 并提示成功 | P2 | 未处理 | 新发现 | 静态确认 | 文件被占用/只读时当前布局/矩阵/声学被默认值覆盖且显示成功 | `source/Layout/PresetFlowSupport.cpp:458-473` | - | 锁定当前预设文件后删除 | 失败保持会话并提示错误 |
-| `AUDIT-005:ERR-006` | 错误处理/持久化 | 预设 UUID 冲突处理不完整，索引激活绕过歧义检查 | P2 | 未处理 | 新发现 | 静态确认 | 导入同 UUID 后预设不可按 ID 激活/自动保存失效，F1-F12 仍可绕过 | `source/Layout/PerformancePreset.cpp:876-887`；`source/Layout/PresetFlowSupport.cpp:92-101,479-485` | - | 复制同 UUID 预设并走导入/快捷键 | 导入拒绝或重分配；索引激活也校验 UUID |
-| `AUDIT-005:SEC-001` | 安全 | 预设 JSON 数值字段未校验即转整数/位域 | P2 | 未处理 | 新发现 | 静态确认 | `1e400`/超范围值在 `static_cast<int>` 为 UB，位域静默截断 | `source/Layout/PerformancePreset.cpp:69-71,123-130,154-165` | - | UBSan 下加载含 `1e400` 的预设 | 先转有限 double、clamp 再转整数 |
-| `AUDIT-005:ERR-008` | 错误处理/持久化 | 预设 ChannelMatrix 缺字段使用零默认，静默重路由/关 followKey | P2 | 未处理 | 新发现 | 静态确认 | 可选字段缺失时 outputChannel=0、followKey=false、active=false | `source/Layout/PerformancePreset.cpp:154-194`；对照 `source/Settings/SettingsSerialization.cpp:31-44` | - | 加载仅含 transpose 的 v2 channel | 缺字段使用恒等映射与 Settings 默认 |
+| `AUDIT-005:ARCH-002` | 架构/持久化 | 启动默认预设覆盖 Settings 键盘显示字段 | P2 | 已关闭 | 新发现 | 静态确认 | 无用户预设时颜色/音名/余晖/逐键标签在重启后回退 Default 并写回 Settings | `source/Layout/PresetFlowSupport.cpp:130-137,226-231`；`source/MainComponent.cpp` 析构 `saveSettingsNow()`；复审 EVID-013 | - | 用非默认 Settings 启动且无预设复现覆盖 | 维持回归 |
+| `AUDIT-005:ERR-005` | 错误处理/持久化 | 删除预设文件失败仍回退 Default 并提示成功 | P2 | 已关闭 | 新发现 | 静态确认 | 文件被占用/只读时当前布局/矩阵/声学被默认值覆盖且显示成功 | `source/Layout/PresetFlowSupport.cpp:458-473`；复审 EVID-013 | - | 锁定当前预设文件后删除 | 维持回归 |
+| `AUDIT-005:ERR-006` | 错误处理/持久化 | 预设 UUID 冲突处理不完整，索引激活绕过歧义检查 | P2 | 已关闭 | 新发现 | 运行确认（扫描）；静态确认（导入/索引） | 导入同 UUID 后预设不可按 ID 激活/自动保存失效，F1-F12 仍可绕过 | `source/Layout/PerformancePreset.cpp:876-887`；`source/Layout/PresetFlowSupport.cpp:92-101,479-485`；复审 EVID-013 | - | 复制同 UUID 预设并走导入/快捷键 | 维持回归 |
+| `AUDIT-005:SEC-001` | 安全 | 预设 JSON 数值字段未校验即转整数/位域 | P2 | 已关闭 | 新发现 | 运行确认 | `1e400`/超范围值在 `static_cast<int>` 为 UB，位域静默截断 | `source/Layout/PerformancePreset.cpp:69-71,123-130,154-165`；复审 EVID-013 | - | UBSan 下加载含 `1e400` 的预设 | 维持回归 |
+| `AUDIT-005:ERR-008` | 错误处理/持久化 | 预设 ChannelMatrix 缺字段使用零默认，静默重路由/关 followKey | P2 | 已关闭 | 新发现 | 运行确认 | 可选字段缺失时 outputChannel=0、followKey=false、active=false | `source/Layout/PerformancePreset.cpp:154-194`；对照 `source/Settings/SettingsSerialization.cpp:31-44`；复审 EVID-013 | - | 加载仅含 transpose 的 v2 channel | 维持回归 |
 | `AUDIT-005:ERR-009` | 错误处理/输入 | 关闭 Settings/插件 Editor 后未对账 held keys 与踏板 | P2 | 未处理 | 新发现 | 静态确认（运行触发待证） | 内部焦点期间释放的键/踏板可能保持到下次事件，产生悬挂音/延音 | `source/Settings/SettingsWindowManager.cpp:281-286`；`source/MainComponent.cpp:1116-1123` | - | 注入 KeyStatePredicate 模拟关闭后释放 | 关闭路径调用键状态对账/releaseAllHeldKeys |
 | `AUDIT-005:ERR-010` | 错误处理/生命周期 | JiveModalDialog 确认回调非幂等 | P2 | 未处理 | 新发现 | 静态确认 | 双击 OK/Return 重复时 `onComplete(true)` 可触发多次，重复删除/覆盖写入 | `source/UI/jive/JiveModalDialog.cpp:62-68,116-140` | - | 离屏弹窗两次触发确认并计数 | handleConfirm 前置 completed 检查 |
 | `AUDIT-005:ERR-011` | 错误处理/生命周期 | SettingsWindowManager 延迟关闭误删新开窗口 | P2 | 未处理 | 新发现 | 静态确认 | closeAsync 排队后立即 show，新窗口被旧 lambda 隐藏/reset | `source/Settings/SettingsWindowManager.cpp:55-63,148-172` | - | closeAsync 后立即 show，drainMessages | 校验窗口身份/序号 |
 | `AUDIT-005:ERR-012` | 错误处理/UI 生命周期 | buildJiveUi 失败保留旧控件裸指针 | P2 | 未处理 | 新发现 | 静态确认 | loadLayout 失败后成员指针仍指向已销毁控件，后续刷新解引用 | `source/Settings/SettingsComponent.cpp:83-98,1029-1034` | - | 注入未注册组件类型使 loadLayout 失败 | 入口统一置空，失败分支不继续使用 |
-| `AUDIT-005:ERR-013` | 错误处理/设置 | 调号下拉与名称映射缺 -7/-6/+7 | P2 | 未处理 | 新发现 | 静态确认 | 合法持久化值显示为 C，用户无法选择，重选会改写 | `source/Settings/SettingsComponent.h:84`；`SettingsComponent.cpp:1232-1239`；`MainComponentJiveAccessors.cpp:64-76` | - | 设置 keySignature=-6 并打开设置/状态栏 | 映射覆盖 -7..+7 |
+| `AUDIT-005:ERR-013` | 错误处理/设置 | 调号下拉与名称映射缺 -7/-6/+7 | P2 | 已关闭 | 新发现 | 运行确认 | 合法持久化值显示为 C，用户无法选择，重选会改写 | `source/Settings/SettingsComponent.h:84`；`SettingsComponent.cpp:1232-1239`；`MainComponentJiveAccessors.cpp:64-76`；复审 EVID-013 | - | 设置 keySignature=-6 并打开设置/状态栏 | 维持回归 |
 | `AUDIT-005:ERR-014` | 错误处理/实时音频 | Sync Pedal 块内新武装的 cut 被清除未消费 | P2 | 已关闭 | 新发现 | 静态确认 | 块内 setPedalDown(false) 的 cutPending 在块尾丢失，CC64 保持 127 | `source/Audio/SyncPedalProcessor.h:186-188`；`AudioEngine.h:151`；复审 EVID-012 | - | SyncPedalTest 块内 true→false | 维持回归 |
 | `AUDIT-005:ERR-015` | 错误处理/实时音频 | 预设边界事件先于声学快照应用 | P2 | 已关闭 | 新发现 | 运行确认 | 边界 NoteOn 用旧音色；切 tone/layer 时被 allNotesOff 截断，实时/离线不一致 | `source/Audio/AudioEngine.cpp:277-282`；`source/Recording/WavFileExporter.cpp:151-165`；复审 EVID-012 | - | 边界样本 NoteOn + piano→sine 预设对照 | 维持回归 |
 | `AUDIT-005:ERR-016` | 错误处理/实时音频 | 录制预设 unaCorda 基线覆盖现场 CC67 释放 | P2 | 已关闭 | 新发现 | 运行确认 | 回放源 127 与现场 0 取 max，弱音踏板无法松开直到边界/停止 | `source/Audio/AudioEngine.cpp:1013-1024,1063-1071`；复审 EVID-012 | - | 注入 baseline=true 后现场 CC67=0 | 维持回归 |
@@ -555,9 +564,9 @@ source/
 | `AUDIT-005:OBS-005` | 可观测性/UI | play-btn 标题不随语言切换刷新 | P3 | 未处理 | 新发现 | 静态确认 | Play 的无障碍/标题停留在启动语言，与 Record/Stop/Back 不一致 | `source/UI/jive/LayoutModel.cpp:431,690-710`；`source/MainComponentJiveAccessors.cpp:543` | - | 切换 zh-CN 后读取 play-btn title | 加入 refreshTitles 表 |
 | `AUDIT-005:PERF-003` | 性能/UI | TimelineBar 每 30Hz tick 无条件 repaint | P3 | 未处理 | 新发现 | 静态确认 | 空闲时持续重绘并分配字符串/Path | `source/UI/native/TimelineBar.cpp:8-14`；`source/MainComponent.cpp:705-710` | - | 相同 setTimeline 两次，统计 repaint | 位置/长度/循环未变时跳过 |
 | `AUDIT-005:QUAL-003` | 代码质量/UI 工厂 | ComponentFactory::set 使用 insert，覆盖注册静默失效 | P3 | 未处理 | 新发现 | 静态确认 | configureFactory 无法覆盖内建类型；ViewHost 与 registry 重复注册已漂移 | `source/UI/jive/core/layout/jive_ComponentFactory.cpp:62-64`；`source/UI/ViewHost.cpp:49-113`；`source/UI/jive/JiveComponentRegistry.h:108-157` | - | set 两次同名工厂后解释 | 明确赋值语义并去重注册 |
-| `AUDIT-005:QUAL-005` | 代码质量/预设 | 重命名成功后无条件改 currentPresetId | P3 | 未处理 | 新发现 | 静态确认 | 选择项与当前会话不一致时，重命名会把旧会话状态自动保存到该预设 | `source/Layout/PresetFlowSupport.cpp:388-394` | - | 构造 applyPresetById 失败后重命名 | 仅当 currentPresetId==presetUuid 时更新 |
-| `AUDIT-005:QUAL-006` | 代码质量/预设 | 预设 keyCode 未规范化，小写/重复键被接受但不触发 | P3 | 未处理 | 新发现 | 静态确认 | 导入 `113`/重复 keyCode 显示但不发声 | `source/Layout/PerformancePreset.cpp:92-97`；`source/Core/KeyMapTypes.h:304-322` | - | 加载 keyCode=113 的预设后按键 | 准入 normalise 并拒绝 0/重复 |
-| `AUDIT-005:QUAL-007` | 代码质量/预设 | 活动 Group 切换不进入 Settings/预设自动保存 | P3 | 未处理 | 新发现 | 静态确认 | 切组后重启/重载预设恢复旧组 | `source/MainComponent.cpp:84-87,518-521,631`；`source/Layout/PresetFlowSupport.cpp:261-264` | - | 纯内存切组后检查 appSettings/文件 | 切组触发保存或明确不持久化 |
+| `AUDIT-005:QUAL-005` | 代码质量/预设 | 重命名成功后无条件改 currentPresetId | P3 | 已关闭 | 新发现 | 静态确认 | 选择项与当前会话不一致时，重命名会把旧会话状态自动保存到该预设 | `source/Layout/PresetFlowSupport.cpp:388-394`；复审 EVID-013 | - | 构造 applyPresetById 失败后重命名 | 维持回归 |
+| `AUDIT-005:QUAL-006` | 代码质量/预设 | 预设 keyCode 未规范化，小写/重复键被接受但不触发 | P3 | 已关闭 | 新发现 | 运行确认 | 导入 `113`/重复 keyCode 显示但不发声 | `source/Layout/PerformancePreset.cpp:92-97`；`source/Core/KeyMapTypes.h:304-322`；复审 EVID-013 | - | 加载 keyCode=113 的预设后按键 | 维持回归 |
+| `AUDIT-005:QUAL-007` | 代码质量/预设 | 活动 Group 切换不进入 Settings/预设自动保存 | P3 | 已关闭 | 新发现 | 静态确认 | 切组后重启/重载预设恢复旧组 | `source/MainComponent.cpp:84-87,518-521,631`；`source/Layout/PresetFlowSupport.cpp:261-264`；复审 EVID-013 | - | 纯内存切组后检查 appSettings/文件 | 维持回归 |
 | `AUDIT-005:QUAL-008` | 代码质量/快照 | captureAcousticSnapshot 漏采 unaCorda | P3 | 已关闭 | 新发现 | 运行确认 | 新消费者会丢失弱音踏板状态；现有两个调用点手工补 | `source/Audio/AudioEngine.cpp:684-711`；`source/Recording/RecordingSessionController.cpp:558`；`source/Layout/PresetFlowSupport.cpp:108`；复审 EVID-012 | - | 快照 round-trip 置 unaCorda=true | 维持回归 |
 | `AUDIT-005:QUAL-009` | 代码质量/声部 | 同音 retrigger 不更新 noteOnTime，偷声部可能偷刚重击声部 | P3 | 已关闭 | 新发现 | 运行确认 | 24 槽满时快速同音重复可能被当作最老声部截断 | `source/Audio/BuiltinSynthesiser.cpp:334-352`；JUCE `juce_Synthesiser.cpp:342`；复审 EVID-012 | - | 24 槽满 + retrigger 后新音高 | 维持回归 |
 
@@ -565,7 +574,7 @@ source/
 | `AUDIT-005:RES-003` | 资源/文件 | `.devpiano` 的 presets/events 数组未限长先 `reserve` | P2 | 未处理 | 新发现 | 静态确认 | 32 MiB JSON 可用海量空对象放大为 GB 级分配；`bad_alloc` 未捕获可终止应用 | `source/Recording/PerformanceFile.cpp:25,713-714,737`；`RecordedPreset` 含 128 标签/颜色数组 | - | 构造 `<32 MiB` 的 `presets`/`events` 空对象数组并统计分配 | 先校验元素上限再 reserve；捕获 bad_alloc 并保持会话 |
 | `AUDIT-005:RES-004` | 资源/导入 | 大 MIDI 导入/回放事件与缓冲放大 | P2 | 未处理 | 新发现 | 静态确认 | take 全量复制 + 8 个 MIDI 缓冲 + 3 个按字节容量 reserve；密集 SMF 可 OOM/阻塞 | `source/Recording/MidiTrackMergeEngine.cpp:539-547`；`RecordingEngine.cpp:430,486`；`AudioEngine.cpp:156-166` | - | 约 100 万 NoteOff SMF 导入后记录容量/峰值内存 | 为事件数与预分配设独立上限，避免整 take 复制与字节当元素数 |
 | `AUDIT-005:PERF-004` | 性能/实时 | Seek/首次循环回跳 O(N) 通道状态扫描与突发约 2k 控制器事件 | P2 | 已关闭 | 新发现 | 运行确认 | 长 take 拖动时间轴时音频线程扫描目标前全部事件并突发 CC/Program | `source/Recording/RecordingEngine.cpp:865,886,1127-1134`；复审 EVID-012 | - | 50 万事件 take 在 seek 后测量单块耗时 | 维持回归 |
-| `AUDIT-005:ERR-021` | 错误处理/MIDI 导入 | `autoAssignIfSingleChannel` 重映射无音符轨的 CC/Program | P2 | 未处理 | 新发现 | 静态确认 | 独立踏板/控制器轨被分配到独立通道，不再作用于音符轨 | `source/Recording/MidiTrackMergeEngine.cpp:168-171,180-186,519-521` | - | 2 条 Ch1 音符轨 + 1 条仅 CC64 的 Ch1 轨导入 | 无音符轨不参与逐轨重映射，保留原通道 |
+| `AUDIT-005:ERR-021` | 错误处理/MIDI 导入 | `autoAssignIfSingleChannel` 重映射无音符轨的 CC/Program | P2 | 已关闭 | 新发现 | 运行确认 | 独立踏板/控制器轨被分配到独立通道，不再作用于音符轨 | `source/Recording/MidiTrackMergeEngine.cpp:168-171,180-186,519-521`；复审 EVID-013 | - | 2 条 Ch1 音符轨 + 1 条仅 CC64 的 Ch1 轨导入 | 维持回归 |
 | `AUDIT-005:ARCH-003` | 架构/文件 | `openFromFile` 对同一文件两次完整读取/解析 | P3 | 未处理 | 新发现 | 静态确认 | 双倍 IO/JSON 解析；两读之间文件替换可导致 take 与 metadata 跨版本错配 | `source/Recording/RecordingSessionController.h:79-90`；`source/Recording/PerformanceFile.cpp:889,924` | - | 统计 `FileInputStream` 打开次数 | 单次解析同时产出 take 与 metadata |
 ### 8.2 已知项复核（引用 AUDIT-004 原项，不重新编号）
 
