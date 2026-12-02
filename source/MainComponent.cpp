@@ -1089,6 +1089,14 @@ void MainComponent::focusGained(juce::Component::FocusChangeType cause) {
     }
 }
 
+void MainComponent::reconcileHeldPerformanceInput() {
+    // 内部窗口关闭时缓存修饰键可能仍停留在旧状态；使用 OS 实时修饰键，
+    // 并禁止补发 note-on，只对账已松开的键与踏板。
+    keyboardMidiMapper.reconcileReleasedKeys(juce::ComponentPeer::getCurrentModifiersRealtime(),
+                                             audioEngine.getKeyboardState());
+    updateQwertyVisualizer();
+}
+
 void MainComponent::handleWindowFocusLost() {
     // 失焦不等于要打断演奏，分两种情况处理（行为矩阵详见
     // docs/reference/features/keyboard-mapping.md）：
@@ -1117,10 +1125,9 @@ void MainComponent::handleWindowFocusLost() {
                 // 应用内部窗口切换：不打断任何演奏，但需要对账 heldKeys——
                 // 焦点在内部窗口（插件编辑器/设置窗口）期间松开的键收不到
                 // key-up 事件（按键事件只发给聚焦组件链），滞留条目会悬挂音。
-                // handleKeyStateChanged 以 OS 实时按键状态（isKeyCurrentlyDown）
+                // reconcileReleasedKeys 以 OS 实时按键状态（isKeyCurrentlyDown）
                 // 为准：松开的键补发 note-off，仍按住的键保持原状。
-                weak->keyboardMidiMapper.handleKeyStateChanged(weak->audioEngine.getKeyboardState());
-                weak->updateQwertyVisualizer();
+                weak->reconcileHeldPerformanceInput();
                 return;
             }
         }

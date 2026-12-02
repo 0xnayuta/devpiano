@@ -60,6 +60,6 @@ std::unique_ptr<juce::Component> ComponentFactory::create(const juce::Identifier
 }
 
 void ComponentFactory::set(const juce::Identifier& name, const ComponentCreator& creator) {
-    creators.insert({ name, creator });
+    creators.insert_or_assign(name, creator);
 }
 } // namespace jive

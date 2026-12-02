@@ -114,6 +114,9 @@ public:
     }
 
     void handleConfirm() {
+        if (completed) {
+            return;
+        }
         if (options.onConfirmHost) {
             const auto shouldClose = options.onConfirmHost(viewHost);
             if (!shouldClose) {

@@ -51,6 +51,7 @@ Text::Text(std::unique_ptr<GuiItem> itemToDecorate)
 Text::~Text() {
     state.removeListener(this);
     getTextComponent().removeListener(*this);
+    state.removeProperty("ideal-height", nullptr);
 }
 
 void Text::valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property) {

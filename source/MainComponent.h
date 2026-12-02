@@ -86,6 +86,7 @@ public:
     void setBuiltinSynthTone(SettingsModel::BuiltinTone tone);
     [[nodiscard]] bool shouldTakeKeyboardFocus() const noexcept;
     void handleWindowFocusLost();
+    void reconcileHeldPerformanceInput();
     [[nodiscard]] bool prepareForShutdown();
     [[nodiscard]] bool isQwertyVisualizerExpanded() const noexcept {
         return appSettings.qwertyVisualizerExpanded;
@@ -253,6 +254,7 @@ private:
     juce::StringArray availablePresetIds;
     devpiano::ui::RecordingControlsState recordingControlsState;
     CustomKeyboard* customKeyboardRef = nullptr;
+    std::unique_ptr<CustomKeyboard> fallbackKeyboard;
     devpiano::ui::QwertyComponent* qwertyComponentRef = nullptr;
     TimelineBar* timelineBarRef = nullptr;
     juce::String statusToastText;

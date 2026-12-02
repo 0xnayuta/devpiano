@@ -4,13 +4,10 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
-#include "UI/CustomKeyboard.h"
 #include "UI/QwertyComponent.h"
 #include "UI/jive/DesignTokens.h"
-#include "UI/native/AdsrCurveComponent.h"
 #include "UI/native/KeyboardViewport.h"
 #include "UI/native/StatusBarMidiDot.h"
-#include "UI/native/TimelineBar.h"
 
 namespace devpiano::ui::jive {
 
@@ -104,57 +101,6 @@ public:
                            nullptr);
             return btn;
         });
-
-        factory.set("PathEditor", [] {
-            auto editor = std::make_unique<juce::TextEditor>();
-            editor->setMultiLine(false);
-            editor->setReturnKeyStartsNewLine(false);
-            return editor;
-        });
-
-        factory.set("ListEditor", [] {
-            auto editor = std::make_unique<juce::TextEditor>();
-            editor->setMultiLine(true);
-            editor->setReadOnly(true);
-            editor->setScrollbarsShown(true);
-            editor->setCaretVisible(false);
-            editor->setPopupMenuEnabled(true);
-            editor->setWantsKeyboardFocus(false);
-            editor->setMouseClickGrabsKeyboardFocus(false);
-            return editor;
-        });
-
-        factory.set("NotesEditor", [] {
-            auto editor = std::make_unique<juce::TextEditor>();
-            editor->setMultiLine(true);
-            editor->setReturnKeyStartsNewLine(true);
-            editor->setReadOnly(false);
-            editor->setScrollbarsShown(true);
-            editor->setCaretVisible(true);
-            editor->setPopupMenuEnabled(true);
-            editor->setWantsKeyboardFocus(true);
-            editor->setMouseClickGrabsKeyboardFocus(true);
-            return editor;
-        });
-
-        factory.set("DevKnob", [] {
-            auto slider = std::make_unique<juce::Slider>();
-            slider->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-            slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 52, 16);
-            slider->setRotaryParameters(juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f,
-                                        true);
-            return slider;
-        });
-
-        factory.set("SpeedSlider", [] {
-            auto slider = std::make_unique<juce::Slider>();
-            slider->setSliderStyle(juce::Slider::LinearHorizontal);
-            slider->setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 16);
-            return slider;
-        });
-
-        factory.set("AdsrCurve", [] { return std::make_unique<AdsrCurveComponent>(); });
-        factory.set("TimelineBar", [] { return std::make_unique<TimelineBar>(); });
 
         // 图标在应用生命周期内由静态存储所有
         static const auto recordIcon = VectorIconFactory::createRecordIcon();

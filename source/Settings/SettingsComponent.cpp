@@ -83,6 +83,7 @@ SettingsComponent::~SettingsComponent() {
 void SettingsComponent::buildJiveUi() {
     viewport.setViewedComponent(nullptr, false);
     viewHost.reset();
+    clearJiveControlPointers();
 
     viewHost.registerDefaultComponents();
 
@@ -145,6 +146,53 @@ void SettingsComponent::buildJiveUi() {
         wireAppearanceAndLocaleControls();
         syncEditingStateFromModel();
     }
+}
+
+void SettingsComponent::clearJiveControlPointers() {
+    audioDeviceTypeCombo = nullptr;
+    audioOutputDeviceCombo = nullptr;
+    audioActiveChannelsCombo = nullptr;
+    audioTestButton = nullptr;
+    audioSampleRateCombo = nullptr;
+    audioBufferSizeCombo = nullptr;
+    pianoVoiceCountCombo = nullptr;
+    asioControlPanelButton = nullptr;
+    keySignatureCombo = nullptr;
+    midiTransposeToggle = nullptr;
+    followKeyToggles.fill(nullptr);
+    colourModeCombo = nullptr;
+    noteDisplayCombo = nullptr;
+    fadeSpeedSlider = nullptr;
+    instrumentFilterToggle = nullptr;
+    sustainPolicyCombo = nullptr;
+    partitionModeCombo = nullptr;
+    layersEnabledToggle = nullptr;
+    layersPianoToggle = nullptr;
+    layersPianoGainSlider = nullptr;
+    layersPluginToggle = nullptr;
+    layersPluginGainSlider = nullptr;
+    regionAChannelCombo = nullptr;
+    regionATransposeSlider = nullptr;
+    regionAOctaveSlider = nullptr;
+    regionBChannelCombo = nullptr;
+    regionBTransposeSlider = nullptr;
+    regionBOctaveSlider = nullptr;
+    languageCombo = nullptr;
+    lidPositionCombo = nullptr;
+    pianoStyleCombo = nullptr;
+    stretchTuningToggle = nullptr;
+    duplexResonanceSlider = nullptr;
+    touchCurveCombo = nullptr;
+    temperamentCombo = nullptr;
+    referencePitchSlider = nullptr;
+    perspectiveCombo = nullptr;
+    reverbSpaceCombo = nullptr;
+    reverbWetSlider = nullptr;
+    pedalNoiseSlider = nullptr;
+    feltAgeingSlider = nullptr;
+    diagnosticsEditor = nullptr;
+    openLogDirButton = nullptr;
+    saveButton = nullptr;
 }
 
 void SettingsComponent::wireAudioControls() {

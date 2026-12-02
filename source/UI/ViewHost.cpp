@@ -113,7 +113,7 @@ void ViewHost::registerDefaultComponents() {
 }
 
 void ViewHost::registerKeyboardComponents(juce::MidiKeyboardState& keyboardState) {
-    ensureInterpreter();
+    registerDefaultComponents();
     devpiano::ui::jive::JiveComponentRegistry::registerCustomComponents(*interpreter, keyboardState);
 }
 

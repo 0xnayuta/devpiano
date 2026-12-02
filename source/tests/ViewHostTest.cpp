@@ -4,6 +4,7 @@
 #include "UI/jive/DesignTokens.h"
 #include "UI/jive/LayoutModel.h"
 #include "UI/jive/StyleCatalog.h"
+#include "UI/jive/core/layout/jive_ComponentFactory.h"
 #include "UI/jive/core/values/jive_Identifiers.h"
 
 class ViewHostTest final : public juce::UnitTest {
@@ -22,6 +23,39 @@ public:
         testTypedComponentLookup();
         testPropertyAccessors();
         testSliderValueSyncsToState();
+        testFactoryOverride();
+        testTextIdealHeightRemovedOnTeardown();
+    }
+
+    void testFactoryOverride() {
+        beginTest("ComponentFactory: set replaces an existing type registration");
+
+        ::jive::ComponentFactory factory;
+        factory.set("Button", [] { return std::make_unique<juce::Slider>(); });
+        auto created = factory.create("Button");
+        expect(created != nullptr, "overridden factory must still create a component");
+        expect(dynamic_cast<juce::Slider*>(created.get()) != nullptr, "the latest registration must win");
+    }
+
+    void testTextIdealHeightRemovedOnTeardown() {
+        beginTest("ViewHost: Text teardown removes its native ideal-height function");
+
+        juce::ValueTree root("Component");
+        root.setProperty("width", 200, nullptr);
+        root.setProperty("height", 100, nullptr);
+        juce::ValueTree label("Text");
+        label.setProperty("id", "probe-label", nullptr);
+        label.setProperty("text", "Probe", nullptr);
+        root.addChild(label, -1, nullptr);
+
+        expect(label.hasProperty("ideal-height") == false, "property must not exist before interpretation");
+        {
+            devpiano::ui::ViewHost host;
+            host.registerDefaultComponents();
+            expect(host.loadLayout(root, false));
+            expect(label.hasProperty("ideal-height"), "Text must install the callable during its lifetime");
+        }
+        expect(!label.hasProperty("ideal-height"), "teardown must not leave a function capturing the destroyed Text");
     }
 
     void testSliderValueSyncsToState() {

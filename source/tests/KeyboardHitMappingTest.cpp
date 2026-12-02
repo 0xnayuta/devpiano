@@ -63,6 +63,7 @@ public:
         testOutOfRange();
         testAvailableRange();
         testReleaseHeldMouseNote();
+        testDestructorReleasesHeldMouseNote();
         testMultiChannelColorVisualization();
         testMouseDragGlissando();
         testMouseReleaseUsesMappedIdentityAfterMapperChange();
@@ -213,6 +214,37 @@ private:
         // 依赖真实鼠标事件（MouseEvent/MouseInputSource），无法在无头单测中
         // 模拟；mouseUp 与 releaseHeldMouseNote 共用同一释放逻辑，按下分支
         // 由实机交互回归覆盖（见 keyboard-mapping.md KBD-007 行为矩阵）。
+    }
+
+    void testDestructorReleasesHeldMouseNote() {
+        testCase("destructor releases a mouse-held note", [&] {
+            juce::MidiKeyboardState ks;
+            int noteOnCount = 0;
+            int noteOffCount = 0;
+            {
+                CustomKeyboard kb(ks);
+                kb.setKeyboardLayout(KeyboardMidiMapper().createQwertySnapshot());
+                kb.setSize(1248, 120);
+                kb.onNoteOn = [&](int note, int channel, float) {
+                    ++noteOnCount;
+                    return devpiano::core::MidiNoteIdentity {
+                        devpiano::core::MidiNoteNumber::fromClamped(note),
+                        devpiano::core::MidiChannel::fromClamped(channel),
+                    };
+                };
+                kb.onNoteOff = [&](const devpiano::core::MidiNoteIdentity&) { ++noteOffCount; };
+
+                auto source = juce::Desktop::getInstance().getMainMouseSource();
+                const auto xC4 = static_cast<float>(keyCentre(kb, 60).x);
+                juce::MouseEvent downEvent(source, { xC4, 80.0f }, juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f,
+                                           0.0f, 0.0f, 0.0f, &kb, &kb, juce::Time::getCurrentTime(), { xC4, 80.0f },
+                                           juce::Time::getCurrentTime(), 1, false);
+                static_cast<juce::Component&>(kb).mouseDown(downEvent);
+                expectEquals(noteOnCount, 1, "mouse down must trigger one note-on");
+                expectEquals(noteOffCount, 0, "no note-off while the mouse remains held");
+            }
+            expectEquals(noteOffCount, 1, "destruction must release the held note exactly once");
+        });
     }
 
     void testMouseDragGlissando() {

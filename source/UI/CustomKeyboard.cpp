@@ -262,6 +262,7 @@ CustomKeyboard::CustomKeyboard(juce::MidiKeyboardState& state)
 }
 
 CustomKeyboard::~CustomKeyboard() {
+    releaseHeldMouseNote();
     keyboardState.removeListener(this);
 }
 

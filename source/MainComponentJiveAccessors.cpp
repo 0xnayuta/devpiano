@@ -560,12 +560,13 @@ void MainComponent::refreshControlsTexts() {
 }
 
 CustomKeyboard& MainComponent::getCustomKeyboard() {
-    jassert(customKeyboardRef != nullptr);
-    if (customKeyboardRef == nullptr) {
-        static CustomKeyboard fallbackKeyboard(audioEngine.getKeyboardState());
-        return fallbackKeyboard;
+    if (customKeyboardRef != nullptr) {
+        return *customKeyboardRef;
     }
-    return *customKeyboardRef;
+    if (fallbackKeyboard == nullptr) {
+        fallbackKeyboard = std::make_unique<CustomKeyboard>(audioEngine.getKeyboardState());
+    }
+    return *fallbackKeyboard;
 }
 
 void MainComponent::setKeyboardViewPosition(int midiNote, int pixelOffset) {
@@ -740,6 +741,7 @@ int MainComponent::getKeyboardViewPositionX() const noexcept {
     return 0;
 }
 void MainComponent::finishPluginUiAction(bool shouldSaveSettings) {
+    reconcileHeldPerformanceInput();
     if (shouldSaveSettings) {
         saveSettingsSoon();
     }

@@ -7,6 +7,8 @@
 #include "UI/WindowIconUtils.h"
 #include "UI/jive/DesignTokens.h"
 
+#include <cstdint>
+
 namespace devpiano::settings {
 namespace {
 
@@ -38,6 +40,7 @@ struct SettingsWindowManager::State {
     std::function<void()> onSaveRequested;
     std::function<void()> onClosed;
     bool closePending = false;
+    std::uint64_t windowSerial = 0;
 };
 
 SettingsWindowManager::SettingsWindowManager()
@@ -54,6 +57,9 @@ SettingsWindowManager::~SettingsWindowManager() {
 
 void SettingsWindowManager::show(ShowOptions options) {
     if (isOpen()) {
+        // 取消已经排队的旧关闭：同一窗口重新显示后，旧 lambda 不得再隐藏它。
+        ++state->windowSerial;
+        state->closePending = false;
         state->window->toFront(true);
         return;
     }
@@ -61,6 +67,7 @@ void SettingsWindowManager::show(ShowOptions options) {
     state->onSaveRequested = std::move(options.onSaveRequested);
     state->onClosed = std::move(options.onClosed);
     state->closePending = false;
+    ++state->windowSerial;
 
     auto closeWindow = [this, weakState = std::weak_ptr<State>(state)] {
         if (auto lockedState = weakState.lock()) {
@@ -151,18 +158,16 @@ void SettingsWindowManager::closeAsync() {
     }
 
     state->closePending = true;
+    const auto closingSerial = state->windowSerial;
 
     auto weakState = std::weak_ptr<State>(state);
-    juce::MessageManager::callAsync([weakState] {
+    juce::MessageManager::callAsync([weakState, closingSerial] {
         if (auto lockedState = weakState.lock()) {
-            if (lockedState->window == nullptr) {
+            if (lockedState->window == nullptr || lockedState->windowSerial != closingSerial) {
                 return;
             }
 
-            if (lockedState->window != nullptr) {
-                lockedState->window->setVisible(false);
-            }
-
+            lockedState->window->setVisible(false);
             lockedState->window.reset();
             lockedState->closePending = false;
 
@@ -272,6 +277,7 @@ void SettingsWindowManager::showFor(MainComponent& owner) {
            .onClosed =
                [safe = juce::Component::SafePointer<MainComponent>(&owner)] {
                    if (safe != nullptr) {
+                       safe->reconcileHeldPerformanceInput();
                        safe->restoreKeyboardFocus();
                    }
                },
