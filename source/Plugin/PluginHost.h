@@ -15,6 +15,12 @@
 //   synchronisation point between writers (message thread) and readers
 //   (audio thread).  Any mutation path that does not go through this guard
 //   creates an immediate data race.
+//
+//   Exception: AudioEngine::prepareToPlay may call PluginHost::prepareToPlay
+//   from the JUCE audio-device start callback. At that point the previous
+//   device has been stopped and the new callback has not started, so no plugin
+//   processing overlaps the mutation. Other mutation paths must still use the
+//   device-rebuild guard.
 
 class PluginHost {
 public:

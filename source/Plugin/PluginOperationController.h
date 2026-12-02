@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_events/juce_events.h>
@@ -35,7 +36,8 @@ public:
     [[nodiscard]] bool hasEditorWindowOpen() const noexcept;
 
 private:
-    void restorePluginScanPathOnStartup(const StartupPluginRestorePlan& plan);
+    bool restorePluginScanPathOnStartup(const StartupPluginRestorePlan& plan);
+    bool beginScanAtPath(const juce::FileSearchPath& path, const juce::String& lastPluginIdentifier);
     void restoreLastPluginOnStartup(const StartupPluginRestorePlan& plan);
     void restorePluginByIdentifierOnStartup(const juce::String& identifier);
 
@@ -47,10 +49,6 @@ private:
     [[nodiscard]] std::unique_ptr<juce::AudioProcessorEditor> tryCreatePluginEditor() const;
     void handlePluginEditorWindowClosedAsync();
     void openPluginEditorWindow(std::unique_ptr<juce::AudioProcessorEditor> editor);
-
-    void scanPluginsAtPathAndApplyRecoveryState(const juce::FileSearchPath& path,
-                                                const juce::String& lastPluginIdentifier);
-    void scanPluginsAtPathAndCommitState(const juce::FileSearchPath& path);
 
     void commitPluginRecoveryStateAndFinishUi(const SettingsModel::PluginRecoverySettingsView& pluginRecovery,
                                               bool shouldSaveSettings);
@@ -67,6 +65,8 @@ private:
     juce::FileSearchPath pendingScanPath;
     juce::String pendingScanLastPluginIdentifier;
     bool scanStepInProgress = false;
+    std::uint32_t lastScanUiRefreshMs = 0;
+    std::uint32_t lastScanPersistenceMs = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginOperationController)
 };

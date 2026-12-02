@@ -19,12 +19,20 @@ PluginOperationController::PluginOperationController(MainComponent& ownerIn, Plu
     // the scanner further down the list then costs at most the entries scanned
     // after the last persisted one, instead of discarding the entire scan.
     pluginHost.setScanIncrementalCallback([this](const PluginHost& host) {
+        const auto now = juce::Time::getMillisecondCounter();
+        if (lastScanPersistenceMs != 0 && now - lastScanPersistenceMs < 250) {
+            return;
+        }
+        lastScanPersistenceMs = now;
         appSettings.knownPluginListState = host.createKnownPluginListXml();
         owner.persistSettingsModelSnapshot();
     });
 }
 
 PluginOperationController::~PluginOperationController() {
+    // Keep the latest in-memory list in the settings snapshot before clearing
+    // the callback; the final settings save will persist it.
+    appSettings.knownPluginListState = pluginHost.createKnownPluginListXml();
     // Clear the incremental callback first: cancelVst3ScanSession() below may
     // fire it (when knownPluginList already contains entries).  Without this
     // clear, the host would keep a std::function that captures a freed
@@ -49,12 +57,13 @@ void PluginOperationController::restorePluginStateOnStartup() {
     }
 
     if (!plan.shouldScan) {
+        if (plan.shouldLoadLastPlugin) {
+            restoreLastPluginOnStartup(plan);
+        }
         return;
     }
 
-    restorePluginScanPathOnStartup(plan);
-
-    if (plan.shouldLoadLastPlugin) {
+    if (!restorePluginScanPathOnStartup(plan) && plan.shouldLoadLastPlugin) {
         restoreLastPluginOnStartup(plan);
     }
 }
@@ -136,15 +145,26 @@ void PluginOperationController::scanPlugins() {
         return;
     }
 
+    static_cast<void>(beginScanAtPath(path, appSettings.getPluginRecoverySettingsView().lastPluginIdentifier));
+}
+
+bool PluginOperationController::beginScanAtPath(const juce::FileSearchPath& path,
+                                                const juce::String& lastPluginIdentifier) {
+    if (pluginHost.isCurrentlyScanning()) {
+        return false;
+    }
+
     pendingScanPath = path;
-    pendingScanLastPluginIdentifier = appSettings.getPluginRecoverySettingsView().lastPluginIdentifier;
+    pendingScanLastPluginIdentifier = lastPluginIdentifier;
+    lastScanUiRefreshMs = 0;
+    lastScanPersistenceMs = 0;
 
     bool beganScan = false;
     owner.runPluginActionWithAudioDeviceRebuild(
         [this, &path, &beganScan] { beganScan = pluginHost.beginVst3ScanSession(path, true); });
     if (!beganScan) {
         owner.finishPluginUiAction(false);
-        return;
+        return false;
     }
 
     owner.setPluginPathText(path.toString());
@@ -156,22 +176,21 @@ void PluginOperationController::scanPlugins() {
     owner.persistSettingsModelSnapshot();
 
     owner.refreshReadOnlyUiStateFromCurrentSnapshot();
-
-    pendingScanLastPluginIdentifier = appSettings.getPluginRecoverySettingsView().lastPluginIdentifier;
     triggerAsyncUpdate();
+    return true;
 }
 
 bool PluginOperationController::hasEditorWindowOpen() const noexcept {
     return pluginEditorWindow != nullptr;
 }
 
-void PluginOperationController::restorePluginScanPathOnStartup(const StartupPluginRestorePlan& plan) {
+bool PluginOperationController::restorePluginScanPathOnStartup(const StartupPluginRestorePlan& plan) {
     const auto path = juce::FileSearchPath(plan.recovery.pluginSearchPath);
     if (!isUsablePluginScanPath(path)) {
-        return;
+        return false;
     }
 
-    scanPluginsAtPathAndApplyRecoveryState(path, plan.recovery.lastPluginIdentifier);
+    return beginScanAtPath(path, plan.recovery.lastPluginIdentifier);
 }
 
 void PluginOperationController::restoreLastPluginOnStartup(const StartupPluginRestorePlan& plan) {
@@ -265,20 +284,6 @@ void PluginOperationController::openPluginEditorWindow(std::unique_ptr<juce::Aud
     owner.refreshReadOnlyUiStateFromCurrentSnapshot();
 }
 
-void PluginOperationController::scanPluginsAtPathAndApplyRecoveryState(const juce::FileSearchPath& path,
-                                                                       const juce::String& lastPluginIdentifier) {
-    owner.runPluginActionWithAudioDeviceRebuild([this, &path, lastPluginIdentifier] {
-        scanPluginsAtPathAndUpdateRecovery(pluginHost, appSettings, path, lastPluginIdentifier);
-    });
-}
-
-void PluginOperationController::scanPluginsAtPathAndCommitState(const juce::FileSearchPath& path) {
-    const auto lastPluginIdentifier = appSettings.getPluginRecoverySettingsView().lastPluginIdentifier;
-    scanPluginsAtPathAndApplyRecoveryState(path, lastPluginIdentifier);
-    owner.setPluginPathText(path.toString());
-    owner.finishPluginUiAction(true);
-}
-
 void PluginOperationController::handleAsyncUpdate() {
     if (!pluginHost.isCurrentlyScanning()) {
         finishScanSessionAndCommitState();
@@ -295,7 +300,11 @@ void PluginOperationController::handleAsyncUpdate() {
 
     scanStepInProgress = false;
 
-    owner.refreshReadOnlyUiStateFromCurrentSnapshot();
+    const auto now = juce::Time::getMillisecondCounter();
+    if (!hasMore || lastScanUiRefreshMs == 0 || now - lastScanUiRefreshMs >= 100) {
+        owner.refreshReadOnlyUiStateFromCurrentSnapshot();
+        lastScanUiRefreshMs = now;
+    }
 
     if (!hasMore) {
         finishScanSessionAndCommitState();

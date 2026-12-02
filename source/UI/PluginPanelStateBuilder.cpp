@@ -1,15 +1,22 @@
 #include "PluginPanelStateBuilder.h"
 #include <algorithm>
+#include <string>
+#include <unordered_map>
 
 devpiano::ui::PluginPanelState buildPluginPanelState(const PluginHost& pluginHost,
                                                      const juce::String& lastPluginIdentifier, bool isEditorOpen) {
     const auto descriptions = pluginHost.getKnownPluginDescriptions();
     juce::Array<devpiano::ui::PluginChoice> choices;
+    choices.ensureStorageAllocated(descriptions.size());
     juce::String lastPluginName;
+    std::unordered_map<std::string, int> nameCounts;
+    nameCounts.reserve(static_cast<std::size_t>(descriptions.size()));
+    for (const auto& description : descriptions) {
+        ++nameCounts[description.name.toLowerCase().toStdString()];
+    }
     for (const auto& description : descriptions) {
         auto label = description.name;
-        const auto duplicateNames = std::ranges::count_if(
-            descriptions, [&description](const auto& other) { return other.name.equalsIgnoreCase(description.name); });
+        const auto duplicateNames = nameCounts[description.name.toLowerCase().toStdString()];
         const auto identifier = description.createIdentifierString();
         if (duplicateNames > 1) {
             label << " [" << identifier << "]";

@@ -26,13 +26,6 @@ juce::FileSearchPath filterExistingDirectories(const juce::FileSearchPath& path)
 }
 } // namespace
 
-void restorePluginsAtPath(
-    PluginHost& pluginHost, const juce::FileSearchPath& path, const SettingsModel::PluginRecoverySettingsView& recovery,
-    const std::function<void(const SettingsModel::PluginRecoverySettingsView&)>& applySettingsCallback) {
-    pluginHost.scanVst3Plugins(path, true);
-    applySettingsCallback(recovery);
-}
-
 bool tryRestoreCachedPluginList(PluginHost& pluginHost, SettingsModel& settings, const StartupPluginRestorePlan& plan) {
     if (settings.knownPluginListState == nullptr) {
         return false;
@@ -44,14 +37,6 @@ bool tryRestoreCachedPluginList(PluginHost& pluginHost, SettingsModel& settings,
 
     settings.applyPluginRecoverySettingsView(plan.recovery);
     return true;
-}
-
-void scanPluginsAtPathAndUpdateRecovery(PluginHost& pluginHost, SettingsModel& settings,
-                                        const juce::FileSearchPath& path, const juce::String& lastPluginIdentifier) {
-    const auto recovery = makePluginRecoverySettings(path.toString(), lastPluginIdentifier);
-    pluginHost.scanVst3Plugins(path, true);
-    settings.applyPluginRecoverySettingsView(recovery);
-    settings.knownPluginListState = pluginHost.createKnownPluginListXml();
 }
 
 SettingsModel::PluginRecoverySettingsView makePluginRecoverySettings(juce::String pluginSearchPath,
