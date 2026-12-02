@@ -18,7 +18,7 @@ devpiano 是一款基于 JUCE 的现代 C++ 电脑键盘钢琴应用，聚焦软
 
 **近期状态：内置钢琴音源结构整理（R0–R11）已完成并归档** [2026-10-23]；Phase 39 已冻结并归档（Task 39-2 仍为 **inconclusive**，Phase 39 不记为通过）；**Phase 39.5（JIVE 内核精简与 JIVE v2 精准移植）已完成**（用户人工表面验收无明显问题，Windows Debug 构建、默认 CTest 与增量 clang-tidy 通过）；**维护任务 E3 已完成**：WAV 导出在 take 结束按身份补 NoteOff 与踏板 Off，不再自动 All Sound Off 截断；默认尾音 6.0 秒、可由 `WavExportOptions::tailSeconds` 配 0–30 秒，内置/插件/双层共享，当前 UI 使用默认值。**Phase 40–44 已全部完成（2026-11-25）并归档（2026-11-26）**：40 全键证据、41 低风险修复、42 频谱/响度重标定、43 整琴共享总线与 12 复音、44 立体声 FDN/NY 风格/微观细节；完整任务、测量与证据边界见 [Phase 40–44 归档](../archive/phase40-44-acoustic-calibration-and-whole-body-bus.md)。Phase 45–46 已完成（2026-11-27）并归档（2026-11-28），完整任务、测量与证据边界见 [Phase 45–46 归档](../archive/phase45-46-piano-acoustics-and-retrigger.md)；Phase 47-1/47-2 与 Phase 48 已完成并归档（2026-12-02）；**Phase 47-3 仍为可选候选**，只保留规划与进入条件，不把规划写成已实现；JUCE 子模块已升级至 9.0.6；近期实施顺序与验证口径见 [当前迭代](current-iteration.md)。R0–R11 历史见 [结构整理归档](../archive/r0-r11-physical-piano-source-refactor.md)，Phase 39 历史见 [声学基线归档](../archive/phase39-acoustic-baseline-and-voicing-calibration.md)；Phase 39.5 的任务拆分、实施与验证记录见 [Phase 39.5 归档](../archive/phase39-5-jive-core-pruning-and-v2-selective-port.md)。
 
-**2026-12-02 状态更新**：Phase 47-1/47-2 与 Phase 48 已完成并归档，完整任务、实现与验证数值见 [Phase 47-48 归档](../archive/phase47-48-offline-acoustic-ssot-and-polyphony.md)；Phase 47-3 仍为可选候选。
+**2026-12-02 状态更新**：Phase 47-1/47-2 与 Phase 48 已完成并归档，完整任务、实现与验证数值见 [Phase 47-48 归档](../archive/phase47-48-offline-acoustic-ssot-and-polyphony.md)；Phase 47-3 仍为可选候选。AUDIT-005 全量审计完成（[报告](../audit/AUDIT-005-code-quality-audit-2026-12-02.md)），修复 Phase A–F 规划见 [当前迭代](current-iteration.md#1-audit-005-修复阶段)，尚未开始实施。
 
 **最近软件交付：Phase 38 电脑键盘分区、三踏板与固定双层** [软件交付完成，2026-10-10]；Phase 37 [已完成，2026-10-08]。原任务、直接消费者、失败记录和后续修复归属见 [Phase 37/38 完成归档](../archive/phase37-38-piano-calibration-and-keyboard-performance.md)。CPU SLA 与商业厂商/物理硬件补验不由 Debug 门禁或本次归档认证；Phase 36 归档与 AUDIT-004 实机边界保持独立。
 
@@ -458,6 +458,19 @@ Phase 40–44 的完整目标、分步任务、实现数据、失败取舍、复
 目标：把钢琴 voice 预算从固定 12 改为全局可配置，默认 16，支持 12/16/20/24；24 仅 opt-in。不改变单音 DSP、88 键校准或总线所有权。
 
 实现：`Audio/PianoVoiceCount.h` 为唯一事实源；`SettingsModel`/`SettingsStore` 持久化全局 `pianoVoiceCount`（缺失/非法值回退 16）；设置页提供 12/16/20/24 控件。Piano 固定 24 槽位池，`AudioEngine` 在音频块边界原子发布 `activeVoiceLimit`，热切换不重建、不重启；`findFreeVoice`/`findVoiceToSteal` 只扫描 active 范围，NoteOff/踏板/渲染遍历全部 24 槽位自然排空；实时、WAV 导出、插件离线渲染与 probe 共用同一池与 limit。**状态（2026-11-28）**：已完成。Release 低音区 + Room 实测 12/16/20/24 p50 约 0.86/1.11/1.35/1.57 ms，p99 约 1.75/2.10/2.53/2.94 ms（安静环境早期约 0.97/1.27/1.47/1.79 ms）；max 多为 2.5–4.3 ms，并发工具负载下曾见 13.9 ms 单次离群，故 20/24 仅 opt-in。密集 24 音低音和弦 v70 的 12/16/20/24 True Peak 为 `0.677/0.869/0.981/0.981`，limiter 活跃样本约 `0/17/155/209`；24 复音在低音密集和弦下更易触发 limiter，UI 提示低端 CPU/96 kHz 用 12/16。默认 16；Debug/Release CTest、tidy、format 与设置界面实际表面验证通过。
+
+### AUDIT-005 Phase：代码质量缺陷修复与回归 [规划中，2026-12-02]
+
+[AUDIT-005](../audit/AUDIT-005-code-quality-audit-2026-12-02.md) 于 2026-12-02 完成全量审计，登记 53 项本轮新发现（P1 1、P2 26、P3 26）。修复按 Phase A–F 组织，输入为报告第 8 章正式表；阶段边界、逐项登记与出口见 [当前迭代](current-iteration.md#1-audit-005-修复阶段)。本页只保留阶段摘要，不复制逐项证据。
+
+1. **Phase A（首选）**：播放与实时边界。暂停 Seek、Sync Pedal cut、预设边界顺序、unaCorda 合并、Seek 通道恢复及快照/偷声部边界。
+2. **Phase B**：预设、MIDI 导入与数据保护。删除失败保持会话、UUID 冲突、数值准入、缺字段默认、调号与 keyCode。
+3. **Phase C**：插件生命周期与扫描。FileChooser 生命周期、mono 输入总线回退、pedal/黑名单失败可见、增量扫描 UI/落盘与首次启动。
+4. **Phase D**：UI 与设置生命周期。模态幂等、设置窗口关闭/重开、焦点对账、显示名称、JIVE 共享树生命周期。
+5. **Phase E**：资源、大文件与持久化边界。元素上限、播放缓冲预算、resize 深拷贝、单次文件解析与控制器接口收敛。
+6. **Phase F**：测试、工程门禁与文档。生产控制器/异步取消测试、静默跳过、TestRunner 参数、locale 与文档路径。
+
+尚未开始实施；报告第 8 章是唯一问题状态源。每阶段完成后按报告第 7 章追加复审并更新第 8 章状态，不以修复提交或本摘要代替复审，也不把规划写成已修复。
 
 ### 研究候选与不排期
 

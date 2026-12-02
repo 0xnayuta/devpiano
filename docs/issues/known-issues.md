@@ -5,7 +5,7 @@
 
 当前项目状态与风险以 [`../roadmap/roadmap.md`](../roadmap/roadmap.md) 为准；阶段验收见 [`../reference/acceptance.md`](../reference/acceptance.md)。
 
-最新审计及软件实施复审见 [AUDIT-004](../audit/AUDIT-004-code-quality-audit-2026-10-02.md)，完整修复记录见 [AUDIT-004 Phase 归档](../archive/audit-004-code-quality-fix-phases.md)，当前任务见 [当前迭代](../roadmap/current-iteration.md)。本清单保留原编号与回归线索，不复制报告第 8 章状态；旧“已修复”遇新反证仍携原身份追踪。
+最新全量审计见 [AUDIT-005](../audit/AUDIT-005-code-quality-audit-2026-12-02.md)，其第 8 章登记本轮新发现；AUDIT-004 的软件实施复审与历史闭环证据见 [AUDIT-004](../audit/AUDIT-004-code-quality-audit-2026-10-02.md)，完整修复记录见 [AUDIT-004 Phase 归档](../archive/audit-004-code-quality-fix-phases.md)。AUDIT-005 修复 Phase A–F 规划见 [当前迭代](../roadmap/current-iteration.md#1-audit-005-修复阶段)，当前任务以该页为准。本清单保留原编号与回归线索，不复制报告第 8 章状态；旧“已修复”遇新反证仍携原身份追踪。
 
 ---
 
