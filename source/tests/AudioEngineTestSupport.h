@@ -1,7 +1,5 @@
 #include <JuceHeader.h>
 
-#include <thread>
-
 #include "Audio/AudioDeviceDiagnostics.h"
 #include "Audio/AudioEngine.h"
 #include "Audio/BuiltinSynthesiser.h"

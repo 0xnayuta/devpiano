@@ -6,7 +6,6 @@
 #include "Audio/AudioEngine.h"
 #include "Audio/BuiltinSynthesiser.h"
 #include "Audio/HammerVoicing.h"
-#include "Audio/PedalMerge.h"
 #include "Audio/PianoSynthVoice.h"
 #include "Export/WavExportOptions.h"
 #include "Recording/RecordingEngine.h"

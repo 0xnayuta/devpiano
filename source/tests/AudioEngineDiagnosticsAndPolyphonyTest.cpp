@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 
+#include <array>
 #include <thread>
 
 #include "Audio/AudioDeviceDiagnostics.h"

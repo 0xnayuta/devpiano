@@ -9,9 +9,7 @@
 #include "Diagnostics/Log.h"
 #include "Export/ExportFlowSupport.h"
 #include "Export/WavExportTask.h"
-#include "Input/KeyboardMidiMapper.h"
 
-#include "Layout/PresetFlowSupport.h"
 #include "Plugin/PluginHost.h"
 #include "Recording/MidiFileExporter.h"
 #include "Recording/MidiFileImporter.h"

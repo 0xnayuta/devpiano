@@ -1,3 +1,5 @@
+#pragma once
+
 #include <juce_core/juce_core.h>
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -19,6 +21,10 @@
 #include "UI/jive/core/jive_layouts.h"
 #include "UI/jive/core/style/jive_BackgroundCanvas.h"
 
+// =============================================================================
+// StyleTestSupport: shared JIVE test fixture helpers.
+//
+// StyleCatalog once stored plain juce::DynamicObject style values as raw
 // vars, which jive::VariantConverter<jive::Object::Ptr> rejects (jassert +
 // nullptr) -- so no styles ever applied and text stayed invisible (black on
 // dark). These tests lock in the fix: StyleCatalog emits owned jive::Object

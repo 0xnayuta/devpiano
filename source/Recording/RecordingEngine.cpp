@@ -229,6 +229,8 @@ void RecordingEngine::clear() {
     stopRequested.store(false, std::memory_order_relaxed);
     droppedEventCount.store(0, std::memory_order_relaxed);
     playbackEventIndex = 0;
+    lastPlaybackRestoreScannedEventCount = 0;
+    lastPlaybackRestoreEmittedEventCount = 0;
     ++playbackGeneration;
     playbackNoteOnCount = 0;
     playbackSampleFraction = 0.0L;
@@ -460,6 +462,8 @@ void RecordingEngine::startPlayback(const RecordingTake& take, double currentSam
     playbackSampleFraction = 0.0L;
     playbackCleanupPending = false;
     playbackCleanupDelivered = false;
+    lastPlaybackRestoreScannedEventCount = 0;
+    lastPlaybackRestoreEmittedEventCount = 0;
     buildPlaybackChannelStateCheckpoints();
     const auto activeSpeed = targetSpeedMultiplier.load(std::memory_order_relaxed);
     effectiveSpeedMultiplier.store(activeSpeed, std::memory_order_relaxed);

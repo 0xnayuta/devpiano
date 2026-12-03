@@ -24,7 +24,7 @@ using devpiano::audio::sampleHammerVoicing;
 // currentlyPlayingSound state is only set by Synthesiser::startVoice, so
 // calling startNote() directly leaves the voice inactive.
 //
-// Covered:
+// Covered across both deterministic and acoustics suites:
 //   - Region table boundaries (partial counts / decay seconds)
 //   - Non-zero finite output at the normalised peak level
 //   - Magic Circle recursive oscillator long-term frequency stability
