@@ -60,7 +60,7 @@ void registerRootComponentFactory(::jive::Interpreter& interpreter) {
 
 // Locates the actual style_sheets.json in the repository: prefers __FILE__ relative path (TEST-014),
 // falling back to CWD / executable directory traversal for legacy environments.
-juce::File findShippedStyleSheet() {
+[[maybe_unused]] juce::File findShippedStyleSheet() {
     return devpiano::test::findRepoRoot().getChildFile("source/UI/jive/style_sheets.json");
 }
 using devpiano::ui::jive::findNodeById;

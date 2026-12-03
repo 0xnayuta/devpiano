@@ -1235,7 +1235,7 @@ void RecordingEngine::restorePlaybackChannelState(juce::MidiBuffer& midiBuffer, 
         }
     }
     lastPlaybackRestoreScannedEventCount = playbackEventIndex - scanStartIndex;
-    const auto emittedBefore = midiBuffer.getNumEvents();
+    const auto emittedBefore = static_cast<std::size_t>(midiBuffer.getNumEvents());
 
     if (restoredPresetId != noPreset) {
         schedulePresetChange(restoredPresetId, sampleOffset, renderedMidiEventCount);

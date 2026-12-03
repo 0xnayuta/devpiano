@@ -19,7 +19,7 @@ juce::AudioBuffer<float> makeBlock(int numChannels, int numSamples) {
     return buffer;
 }
 
-int countNonZeroSamples(const juce::AudioBuffer<float>& buf, int start, int n) {
+[[maybe_unused]] int countNonZeroSamples(const juce::AudioBuffer<float>& buf, int start, int n) {
     int c = 0;
     for (int ch = 0; ch < buf.getNumChannels(); ++ch) {
         for (int i = 0; i < n; ++i) {

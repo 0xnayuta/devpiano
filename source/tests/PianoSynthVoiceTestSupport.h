@@ -50,10 +50,10 @@ double testPartialFrequency(int midiNoteNumber, int partialIndex,
                                                   stretchTuningEnabled);
 }
 
-double testBeatingFrequency(int midiNoteNumber, int partialIndex,
-                            devpiano::audio::Temperament temperament = devpiano::audio::Temperament::equal,
-                            double referencePitchA4
-                            = devpiano::audio::TemperamentEngine::kDefaultReferencePitch) noexcept {
+[[maybe_unused]] double
+testBeatingFrequency(int midiNoteNumber, int partialIndex,
+                     devpiano::audio::Temperament temperament = devpiano::audio::Temperament::equal,
+                     double referencePitchA4 = devpiano::audio::TemperamentEngine::kDefaultReferencePitch) noexcept {
     const auto f = testPartialFrequency(midiNoteNumber, partialIndex, temperament, referencePitchA4, true);
     const auto& params = devpiano::audio::getNoteParams(midiNoteNumber);
     const auto isBassFundamental = (midiNoteNumber < 48 && partialIndex == 0);
@@ -116,7 +116,7 @@ float rmsLevel(const juce::AudioBuffer<float>& buffer) {
 
 // 单点 DFT（Hann 窗）：求 buffer 前 count 个样本在 frequency 处的幅度。
 // 幅度校正：Hann 窗均值 0.5 → 幅度 = 2·|X| / (0.5·N) = 4·|X| / N。
-double magnitudeAtFrequency(const juce::AudioBuffer<float>& buffer, double frequency, int count) {
+[[maybe_unused]] double magnitudeAtFrequency(const juce::AudioBuffer<float>& buffer, double frequency, int count) {
     auto real = 0.0;
     auto imag = 0.0;
     for (auto i = 0; i < count; ++i) {
