@@ -135,7 +135,13 @@ void drawStackedPianoKeyLabel(juce::Graphics& g, const juce::String& text, juce:
     const auto blockHeight = lineHeight * static_cast<float>(lineCount);
     auto y = area.getY() + (area.getHeight() - blockHeight) * 0.5f;
     for (int i = 0; i < lineCount; ++i) {
-        g.drawText(compactPianoKeyLabel(lines[i]), juce::Rectangle<float>(area.getX(), y, area.getWidth(), lineHeight),
+        auto label = compactPianoKeyLabel(lines[i]);
+        if (i == lineCount - 1 && lines.size() > lineCount) {
+            // 两行渲染上限之外仍有绑定：末行追加 "+N" 提示被折叠的数量，
+            // 不静默丢弃（完整列表由 QWERTY 看板展示）。
+            label << "+" << juce::String(lines.size() - lineCount);
+        }
+        g.drawText(label, juce::Rectangle<float>(area.getX(), y, area.getWidth(), lineHeight),
                    juce::Justification::centred, false);
         y += lineHeight;
     }
