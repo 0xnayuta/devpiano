@@ -563,7 +563,7 @@ public:
             expect(!deserialiseTakeFromJson(tooManyPresets).has_value(),
                    "embedded presets over budget must be rejected before reserve");
 
-            const auto tooManyEvents = makeFileJson(makeNullArray(0), makeNullArray(kMaxPerformanceEvents + 1));
+            const auto tooManyEvents = makeFileJson(makeNullArray(0), makeNullArray(kMaxRecordedTakeEvents + 1));
             expect(!deserialiseTakeFromJson(tooManyEvents).has_value(),
                    "events over budget must be rejected before reserve");
         });

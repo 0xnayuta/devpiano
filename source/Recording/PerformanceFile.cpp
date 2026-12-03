@@ -761,7 +761,7 @@ static std::optional<RecordingTake> deserialiseTakeFromRoot(const juce::DynamicO
     if (eventsArray == nullptr) {
         return std::nullopt;
     }
-    if (eventsArray->size() > static_cast<int>(kMaxPerformanceEvents)) {
+    if (eventsArray->size() > static_cast<int>(kMaxRecordedTakeEvents)) {
         DP_LOG_ERROR("[PerformanceFile] Admission rejected: event array exceeds element budget");
         return std::nullopt;
     }

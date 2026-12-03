@@ -29,7 +29,7 @@ bool isUsablePlaybackTake(const RecordingTake& take, double currentSampleRate) n
         || !isRepresentableTimelineLength(take.lengthSamples, take.sampleRate)) {
         return false;
     }
-    if (take.events.size() > kMaxPerformanceEvents || take.presets.size() > kMaxEmbeddedPresets
+    if (take.events.size() > kMaxRecordedTakeEvents || take.presets.size() > kMaxEmbeddedPresets
         || estimatePlaybackMidiBytes(take) > kMaxDecodedMidiBytes) {
         return false;
     }

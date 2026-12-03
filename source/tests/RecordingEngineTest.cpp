@@ -239,7 +239,7 @@ public:
             event.type = PerformanceEventType::midi;
             event.source = RecordingEventSource::computerKeyboard;
             event.message = juce::MidiMessage::noteOn(1, 60, 0.8f);
-            tooManyEvents.events.assign(kMaxPerformanceEvents + 1, event);
+            tooManyEvents.events.assign(kMaxRecordedTakeEvents + 1, event);
             RecordingEngine eventEngine;
             eventEngine.startPlayback(tooManyEvents, 44100.0);
             expect(!eventEngine.isPlaying(), "event budget overflow must reject playback");
