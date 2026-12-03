@@ -224,6 +224,7 @@ countries: cn
 " plugin(s)." = " 个插件。"
 "VST3 scan skipped." = "VST3 扫描已跳过。"
 "VST3 scan complete: no plugins found." = "VST3 扫描完成：未找到任何插件。"
+"{0} blacklisted." = "{0} 个已加入黑名单。"
 "VST3 format unavailable." = "VST3 格式不可用。"
 "Current VST3 format cannot scan for plugins." = "当前 VST3 格式不支持扫描插件。"
 "No usable VST3 scan directories. Check the path field." = "没有可用的 VST3 扫描目录。请检查路径字段。"

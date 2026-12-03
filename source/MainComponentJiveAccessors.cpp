@@ -168,14 +168,18 @@ juce::String formatPluginStatusSummary(const devpiano::ui::PluginPanelState& sta
     }
 
     const auto& summary = state.lastScanSummary;
+    const auto blacklistSuffix = state.scanBlacklistedCount > 0
+        ? " " + TRANS("{0} blacklisted.").replace("{0}", juce::String(state.scanBlacklistedCount))
+        : juce::String();
     if (summary.startsWith("VST3 scan complete: ") && !summary.contains("no plugins")) {
         auto resultSuffix = (state.scanFailedCount > 0) ? TRANS(" failed (see log).") : TRANS(" failed.");
+        resultSuffix << blacklistSuffix;
         return TRANS("VST3 scan complete: ") + juce::String(state.scanPluginCount) + TRANS(" plugin(s), ")
             + juce::String(state.scanFailedCount) + resultSuffix;
     }
     if (summary.startsWith("VST3 scan found no plugins; ")) {
-        return TRANS("VST3 scan found no plugins: ") + juce::String(state.scanFailedCount)
-            + TRANS(" failed (see log).");
+        return TRANS("VST3 scan found no plugins: ") + juce::String(state.scanFailedCount) + TRANS(" failed (see log).")
+            + blacklistSuffix;
     }
     if (summary.startsWith("Loaded cached plugin list: ")) {
         return TRANS("Loaded cached plugin list: ") + juce::String(state.scanPluginCount) + TRANS(" plugin(s).");

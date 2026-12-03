@@ -49,5 +49,6 @@ devpiano::ui::PluginPanelState buildPluginPanelState(const PluginHost& pluginHos
              .isCurrentlyScanning = pluginHost.isCurrentlyScanning(),
              .scanPluginCount = pluginHost.getLastScanPluginCount(),
              .scanFailedCount = pluginHost.getLastScanFailedCount(),
+             .scanBlacklistedCount = pluginHost.getBlacklistedPluginFiles().size(),
              .scanningPluginName = pluginHost.getScanningPluginName() };
 }

@@ -31,6 +31,7 @@ struct PluginPanelState {
     bool isCurrentlyScanning = false;
     int scanPluginCount = 0;
     int scanFailedCount = 0;
+    int scanBlacklistedCount = 0;
     juce::String scanningPluginName;
 };
 
