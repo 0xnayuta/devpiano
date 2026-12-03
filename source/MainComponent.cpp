@@ -85,9 +85,7 @@ MainComponent::MainComponent() {
         updateQwertyVisualizer();
         updateStatusBar();
         saveSettingsSoon();
-        if (presetFlowSupport != nullptr) {
-            presetFlowSupport->autoSaveCurrentPreset();
-        }
+        schedulePresetAutoSave();
     });
     presetFlowSupport
         = std::make_unique<devpiano::layout::PresetFlowSupport>(static_cast<devpiano::layout::PresetFlowHost&>(*this));
@@ -1474,6 +1472,21 @@ void MainComponent::saveSettingsNow() {
 void MainComponent::saveSettingsSoon() {
     collectCurrentSettingsState();
     settingsStore.scheduleSave(appSettings);
+}
+
+void MainComponent::schedulePresetAutoSave() {
+    // 快速连续切组只保存最后一次：避免每组一次 JSON 写盘与目录扫描，
+    // 同时保证最终状态仍落到预设文件（安全网见 autoSaveCurrentPreset）。
+    const auto serial = ++presetAutoSaveSerial;
+    juce::Component::SafePointer<MainComponent> safeThis(this);
+    juce::Timer::callAfterDelay(250, [safeThis, serial] {
+        if (safeThis == nullptr || safeThis->presetAutoSaveSerial != serial) {
+            return;
+        }
+        if (safeThis->presetFlowSupport != nullptr) {
+            safeThis->presetFlowSupport->autoSaveCurrentPreset();
+        }
+    });
 }
 
 void MainComponent::persistSettingsModelSnapshot() {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -153,6 +154,7 @@ private:
     void collectCurrentSettingsState();
     void saveSettingsNow();
     void saveSettingsSoon() override;
+    void schedulePresetAutoSave();
     // Persists the in-memory settings model exactly as-is, skipping the
     // UI/audio-device collection pass.  Crash-safe incremental writers (the
     // plugin scanner) run inside an audio-device rebuild closure, where
@@ -283,6 +285,7 @@ private:
     int statusBarThrottleCounter = 0;
     devpiano::core::TapTempoCalculator tapTempoCalculator;
     std::uint32_t lastObservedBeatSequence = 0;
+    std::uint64_t presetAutoSaveSerial = 0;
     float metronomePulseBrightness = 0.0f;
     juce::Time lastTokensModTime;
     juce::Time lastStylesModTime;
