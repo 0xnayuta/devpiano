@@ -40,6 +40,7 @@ Commands:
   tidy [files...]            Incremental clang-tidy on changed or given files
   tidy --all                 Full clang-tidy scan (iteration-boundary gate)
   tidy --clear-cache         Clear the local tidy result cache
+  clang-check [opts]         Clang -Werror static gate over the compile database
   test [ctest args...]       Configure, build and run devpiano_tests (Linux/WSL)
   time-trace [options] [target]
                              Profile Clang build hotspots
@@ -81,6 +82,9 @@ Examples:
   ./scripts/dev.sh tidy source/UI/CustomKeyboard.cpp
   ./scripts/dev.sh tidy --all
   ./scripts/dev.sh tidy --clear-cache
+  ./scripts/dev.sh clang-check
+  ./scripts/dev.sh clang-check --jobs 8
+  ./scripts/dev.sh clang-check --build-dir build-wsl-clang
 
   # Tests: args are forwarded to ctest; TestRunner flags need the binary
   ./scripts/dev.sh test
@@ -303,6 +307,27 @@ EOF
         | xargs -0 -r -P "${NPROCS}" -n 1 \
             "${WRAPPER}" -p "${ROOT_DIR}/build-wsl-clang" --quiet \
             --warnings-as-errors='*' 2>&1
+    ;;
+  clang-check)
+    if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+        cat <<'EOF'
+Usage: ./scripts/dev.sh clang-check [options]
+
+Replays build-wsl-clang/compile_commands.json with -fsyntax-only so the Clang
+-Werror configuration (ADR-018) covers every project translation unit. This
+catches warnings MSVC does not emit (unused static functions, sign conversion,
+float equality). Refresh the database with 'wsl-build --configure-only' first.
+
+Options:
+  --build-dir DIR  Build directory holding compile_commands.json
+                   (default: build-wsl-clang)
+  --jobs N         Parallel compiler processes (default: CPU count)
+EOF
+        exit 0
+    fi
+    command -v python3 >/dev/null 2>&1 || fail 'python3 not found'
+    log 'dispatch -> scripts/clang_check.py'
+    exec python3 "${ROOT_DIR}/scripts/clang_check.py" --build-dir "${ROOT_DIR}/build-wsl-clang" "$@"
     ;;
   test)
     if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
