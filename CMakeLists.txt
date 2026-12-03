@@ -334,6 +334,7 @@ target_sources(devpiano PRIVATE
     source/UI/PluginEditorWindow.h
     source/UI/PluginPanelStateBuilder.cpp
     source/UI/PluginPanelStateBuilder.h
+    source/UI/PluginPanelLayout.h
     source/UI/DevPianoLookAndFeel.cpp
     source/UI/DevPianoLookAndFeel.h
     source/Settings/SettingsModel.h
@@ -616,6 +617,7 @@ if (BUILD_TESTS)
         source/UI/RecordingTypes.h
         source/UI/PluginPanelStateBuilder.cpp
         source/UI/PluginPanelStateBuilder.h
+        source/UI/PluginPanelLayout.h
         source/UI/PluginTypes.h
         source/UI/CustomKeyboard.cpp
         source/UI/CustomKeyboard.h
