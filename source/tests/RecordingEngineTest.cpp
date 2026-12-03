@@ -1951,6 +1951,51 @@ public:
             expect(engine.getLastPlaybackRestoreEmittedEventCount() <= 128,
                    "AUDIT-005:PERF-004 sparse restore must not emit every default controller");
         }
+
+        beginTest("seek restore replays recorded zeros that differ from CC121 defaults");
+        {
+            RecordingTake take;
+            take.sampleRate = 48000.0;
+            take.lengthSamples = 4096;
+            const auto add = [&](std::int64_t timestamp, juce::MidiMessage message) {
+                take.events.push_back(
+                    { timestamp, PerformanceEventType::midi, 0, RecordingEventSource::playback, std::move(message) });
+            };
+            add(0, juce::MidiMessage::controllerEvent(1, 7, 0));
+            add(0, juce::MidiMessage::controllerEvent(1, 10, 0));
+            add(0, juce::MidiMessage::controllerEvent(1, 1, 0));
+            add(100, juce::MidiMessage::noteOn(1, 60, 0.8f));
+
+            RecordingEngine engine;
+            engine.startPlayback(take, 48000.0);
+            engine.requestPlaybackSeek(100);
+            juce::MidiBuffer midi;
+            static_cast<void>(engine.applyPendingTransportCommands(midi));
+            engine.renderPlaybackBlock(midi, 100, 128);
+
+            bool volumeZero = false;
+            bool panZero = false;
+            bool modulationZero = false;
+            for (const auto item : midi) {
+                const auto message = item.getMessage();
+                if (!message.isController()) {
+                    continue;
+                }
+                const auto controller = message.getControllerNumber();
+                if (controller == 7 && message.getControllerValue() == 0) {
+                    volumeZero = true;
+                }
+                if (controller == 10 && message.getControllerValue() == 0) {
+                    panZero = true;
+                }
+                if (controller == 1 && message.getControllerValue() == 0) {
+                    modulationZero = true;
+                }
+            }
+            expect(volumeZero, "explicit CC7=0 must be restored (CC121 resets volume to 100)");
+            expect(panZero, "explicit CC10=0 must be restored (CC121 resets pan to 64)");
+            expect(!modulationZero, "CC1=0 equals the CC121 default and stays suppressed");
+        }
     }
 };
 

@@ -24,6 +24,20 @@ constexpr auto maxRealtimeMidiMessageBytes = 16;
     return midiBytes;
 }
 
+// CC121 复位后仍非 0 的控制器：显式记录的 0 值也必须回放，否则与顺序播放不一致。
+[[nodiscard]] constexpr int controllerResetDefault(int controller) noexcept {
+    switch (controller) {
+    case 7:
+        return 100; // volume
+    case 10:
+        return 64; // pan
+    case 11:
+        return 127; // expression
+    default:
+        return 0;
+    }
+}
+
 bool isUsablePlaybackTake(const RecordingTake& take, double currentSampleRate) noexcept {
     if (!isUsableTimelineSampleRate(currentSampleRate)
         || !isRepresentableTimelineLength(take.lengthSamples, take.sampleRate)) {
@@ -1246,9 +1260,10 @@ void RecordingEngine::restorePlaybackChannelState(juce::MidiBuffer& midiBuffer, 
     }
 
     // Reset every channel first so stale controllers from the previous seek
-    // position cannot leak into the restored state. Only channels touched by
-    // the take then emit non-default values; this keeps the common seek burst
-    // far below the previous 16 x ~125 controller events.
+    // position cannot leak into the restored state. Only values that differ
+    // from the CC121 reset defaults are re-emitted (including explicit zeros
+    // for CC7/10/11); this keeps the common seek burst far below 16 x ~125
+    // controller events.
     for (std::size_t index = 0; index < channelState.size(); ++index) {
         const auto channel = static_cast<int>(index) + 1;
         appendPlaybackMidi(midiBuffer, juce::MidiMessage::controllerEvent(channel, 121, 0), sampleOffset);
@@ -1280,10 +1295,12 @@ void RecordingEngine::restorePlaybackChannelState(juce::MidiBuffer& midiBuffer, 
                                sampleOffset);
         }
         for (std::size_t controller = 1; controller < 120; ++controller) {
-            if (controller != 32 && snapshot.controllers[controller] > 0) {
+            const auto value = snapshot.controllers[controller];
+            // 与 CC121 复位默认值不同的记录值（含显式 0 的 CC7/10/11）必须回放，
+            // 其余 0 值与 Reset All Controllers 等效，保持稀疏恢复预算。
+            if (controller != 32 && value >= 0 && value != controllerResetDefault(static_cast<int>(controller))) {
                 appendPlaybackMidi(midiBuffer,
-                                   juce::MidiMessage::controllerEvent(channel, static_cast<int>(controller),
-                                                                      snapshot.controllers[controller]),
+                                   juce::MidiMessage::controllerEvent(channel, static_cast<int>(controller), value),
                                    sampleOffset);
             }
         }
