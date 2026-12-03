@@ -915,8 +915,19 @@ std::vector<PerformancePreset> scanPresetDirectory(const juce::File& dir) {
     std::vector<PerformancePreset> results;
     std::unordered_set<std::string> seenUuids;
 
+    // 目录枚举顺序依赖平台；先按完整路径排序，让重复 UUID 时幸存的
+    // 文件固定为字典序最小者，行为可复现。
+    std::vector<juce::File> presetFiles;
     for (const auto& entry : dir.findChildFiles(juce::File::TypesOfFileToFind::findFiles, false,
                                                 "*" + juce::String(kPresetFileExtension))) {
+        presetFiles.push_back(entry);
+    }
+    std::ranges::sort(presetFiles, [](const juce::File& a, const juce::File& b) {
+        const auto compared = a.getFullPathName().compareIgnoreCase(b.getFullPathName());
+        return compared != 0 ? compared < 0 : a.getFullPathName() < b.getFullPathName();
+    });
+
+    for (const auto& entry : presetFiles) {
         auto loaded = loadPreset(entry);
         if (loaded.has_value()) {
             const auto uuidStr = loaded->uuid.toStdString();
