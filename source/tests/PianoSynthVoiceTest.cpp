@@ -24,17 +24,7 @@ using devpiano::audio::sampleHammerVoicing;
 // currentlyPlayingSound state is only set by Synthesiser::startVoice, so
 // calling startNote() directly leaves the voice inactive.
 //
-// Covered:
-//   - Region table boundaries (partial counts / decay seconds)
-//   - Non-zero finite output at the normalised peak level
-//   - Magic Circle recursive oscillator long-term frequency stability
-//     (dual-window complex DFT phase-difference over 20 s, drift < 1e-4)
-//   - Two-stage decay envelope (early strike slope > 2x late tail slope)
-//   - Triple-string unison beating (interference modulation dip and rebound)
-//   - Velocity 0.2 vs 0.9 loudness is monotonically increasing
-//   - noteOff tail decays and the voice releases itself
-//   - Immediate stopNote (allowTailOff=false) silences and clears the voice
-//   - allNotesOff stops output
+// 覆盖项清单见 PianoSynthVoiceTestSupport.h（两个测试套件共享同一份）。
 // =============================================================================
 
 #include "PianoSynthVoiceTestSupport.h"

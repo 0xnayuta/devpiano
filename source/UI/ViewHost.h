@@ -43,7 +43,8 @@ public:
     /// Registers standard custom component factories (knobs, text editors, ADSR curve).
     void registerDefaultComponents();
 
-    /// Registers custom components with an active keyboard state (CustomKeyboard, StatusBarMidiDot, icons).
+    /// Registers the default component factories and the keyboard-state components
+    /// (CustomKeyboard, StatusBarMidiDot, icons) for an active keyboard state.
     void registerKeyboardComponents(juce::MidiKeyboardState& keyboardState);
 
     /// Allows custom configuration of the component factory before layout load.

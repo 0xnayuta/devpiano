@@ -210,10 +210,8 @@ private:
             expectEquals(callbackCount, 0, "no callback without a held note");
         });
 
-        // 注：鼠标按住音符的释放路径（mouseDown 按下后 releaseHeldMouseNote）
-        // 依赖真实鼠标事件（MouseEvent/MouseInputSource），无法在无头单测中
-        // 模拟；mouseUp 与 releaseHeldMouseNote 共用同一释放逻辑，按下分支
-        // 由实机交互回归覆盖（见 keyboard-mapping.md KBD-007 行为矩阵）。
+        // 注：鼠标按下后的主动释放路径（失焦 Panic 调用 releaseHeldMouseNote）
+        // 尚无用例；合成 MouseEvent 可在无头环境模拟按下（见下方析构释放用例）。
     }
 
     void testDestructorReleasesHeldMouseNote() {

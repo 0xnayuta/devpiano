@@ -459,7 +459,7 @@ Phase 40–44 的完整目标、分步任务、实现数据、失败取舍、复
 
 实现：`Audio/PianoVoiceCount.h` 为唯一事实源；`SettingsModel`/`SettingsStore` 持久化全局 `pianoVoiceCount`（缺失/非法值回退 16）；设置页提供 12/16/20/24 控件。Piano 固定 24 槽位池，`AudioEngine` 在音频块边界原子发布 `activeVoiceLimit`，热切换不重建、不重启；`findFreeVoice`/`findVoiceToSteal` 只扫描 active 范围，NoteOff/踏板/渲染遍历全部 24 槽位自然排空；实时、WAV 导出、插件离线渲染与 probe 共用同一池与 limit。**状态（2026-11-28）**：已完成。Release 低音区 + Room 实测 12/16/20/24 p50 约 0.86/1.11/1.35/1.57 ms，p99 约 1.75/2.10/2.53/2.94 ms（安静环境早期约 0.97/1.27/1.47/1.79 ms）；max 多为 2.5–4.3 ms，并发工具负载下曾见 13.9 ms 单次离群，故 20/24 仅 opt-in。密集 24 音低音和弦 v70 的 12/16/20/24 True Peak 为 `0.677/0.869/0.981/0.981`，limiter 活跃样本约 `0/17/155/209`；24 复音在低音密集和弦下更易触发 limiter，UI 提示低端 CPU/96 kHz 用 12/16。默认 16；Debug/Release CTest、tidy、format 与设置界面实际表面验证通过。
 
-### AUDIT-005 Phase：代码质量缺陷修复与回归 [Phase A–F 已关闭，2026-12-02]
+### AUDIT-005 Phase：代码质量缺陷修复与回归 [Phase A–F 已关闭，2026-12-03]
 
 [AUDIT-005](../audit/AUDIT-005-code-quality-audit-2026-12-02.md) 于 2026-12-02 完成全量审计，登记 53 项本轮新发现（P1 1、P2 26、P3 26）。修复按 Phase A–F 组织，输入为报告第 8 章正式表；阶段边界、逐项登记与出口见 [当前迭代](current-iteration.md#1-audit-005-修复阶段)。本页只保留阶段摘要，不复制逐项证据。
 

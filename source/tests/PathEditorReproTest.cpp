@@ -19,8 +19,8 @@ public:
 
         // Load the real style sheet (the PathEditor rule must match the
         // PathEditor factory type). Located relative to __FILE__ (TEST-014)
-        // so it works from any working directory; skipped when the file is
-        // missing (e.g. a bare binary build without the source tree).
+        // so it works from any working directory; a missing file fails the
+        // test explicitly (AUDIT-005 TEST-003: no silent zero-assert passes).
         const juce::File styleSheetFile
             = devpiano::test::findRepoRoot().getChildFile("source/UI/jive/style_sheets.json");
         if (!styleSheetFile.existsAsFile()) {
