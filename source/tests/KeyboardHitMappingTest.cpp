@@ -73,6 +73,7 @@ public:
         testAvailableRangeClearsRetiredVisuals();
         testFadeEndpointsTerminate();
         testProjectedCustomizationColours();
+        testStackedLabelLayout();
     }
 
 private:
@@ -599,6 +600,50 @@ private:
                 const auto expected = note == 72 ? juce::Colours::magenta : juce::Colours::cyan;
                 expectEquals<juce::uint64>(pixel.getARGB(), expected.getARGB());
             }
+        });
+    }
+
+    void testStackedLabelLayout() {
+        using devpiano::ui::computeStackedKeyLabelLayout;
+        constexpr auto whiteLineHeight = 10.35f;
+        constexpr auto whiteLabelHeight = 44.16f;
+        constexpr auto blackLineHeight = 9.2f;
+        constexpr auto blackLabelHeight = 48.0f;
+
+        testCase("three bindings fit the default white-key label area", [&] {
+            const auto layout = computeStackedKeyLabelLayout(3, whiteLabelHeight, whiteLineHeight);
+            expectEquals(layout.visibleBindings, 3);
+            expectEquals(layout.overflowBindings, 0);
+            expectEquals(layout.totalLines, 3);
+        });
+
+        testCase("four bindings use the fourth white-key line", [&] {
+            const auto layout = computeStackedKeyLabelLayout(4, whiteLabelHeight, whiteLineHeight);
+            expectEquals(layout.visibleBindings, 4);
+            expectEquals(layout.overflowBindings, 0);
+            expectEquals(layout.totalLines, 4);
+        });
+
+        testCase("overflow reserves an independent line within the available height", [&] {
+            const auto white = computeStackedKeyLabelLayout(5, whiteLabelHeight, whiteLineHeight);
+            expectEquals(white.visibleBindings, 3);
+            expectEquals(white.overflowBindings, 2);
+            expectEquals(white.totalLines, 4);
+
+            const auto black = computeStackedKeyLabelLayout(6, blackLabelHeight, blackLineHeight);
+            expectEquals(black.visibleBindings, 4);
+            expectEquals(black.overflowBindings, 2);
+            expectEquals(black.totalLines, 5);
+        });
+
+        testCase("one-line capacity falls back to an inline overflow count", [&] {
+            const auto tiny = computeStackedKeyLabelLayout(3, 5.0f, whiteLineHeight);
+            expectEquals(tiny.visibleBindings, 1);
+            expectEquals(tiny.overflowBindings, 2);
+            expectEquals(tiny.totalLines, 1);
+
+            const auto empty = computeStackedKeyLabelLayout(0, whiteLabelHeight, whiteLineHeight);
+            expectEquals(empty.totalLines, 0);
         });
     }
 

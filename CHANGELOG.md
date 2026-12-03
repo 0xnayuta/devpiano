@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Settings Column Alignment After Language Switch** — reserve the vertical scrollbar width when measuring the settings content. The constructor and `refreshTexts()` previously measured the viewport 8 px apart because the scrollbar appears only after `fitToContent`, shifting the right-aligned controls. A geometry regression now compares the partition combo position before and after `refreshTexts`.
 
-- **Virtual Keyboard Binding Labels** — split multiple bindings onto separate lines and abbreviate numpad labels to `N1`-style tokens, so `A/Num 1` and `Num 1` no longer clip at the default 21.5 px key width. The QWERTY map still shows the full labels.
+- **Virtual Keyboard Binding Labels** — split multiple bindings onto separate lines, abbreviate numpad labels to `N1`-style tokens, and stack labels up to the available label area. Three bindings such as `Q / K / Num 8` now show as three vertically centred lines instead of `K+1`; when a custom layout exceeds capacity, a dedicated `+N` line reports the folded count. The QWERTY map still shows the full labels.
 
 - **WAV Export Progress Dialog** — show the destination file name beside the percentage (`Exporting Take.wav ... 40%`) and widen/centre the progress bar, so the dialog identifies its target and the bar no longer sits in a short left-aligned strip.
 

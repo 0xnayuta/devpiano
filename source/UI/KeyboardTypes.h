@@ -46,6 +46,31 @@ struct KeyVisualState {
     juce::Colour colour1 { 0x00000000 };
 };
 
+// 虚拟钢琴键多行标签的布局结果：容量内显示全部绑定，
+// 超出时保留一行给 "+N" 折叠提示；totalLines 始终不超过可用高度。
+struct StackedKeyLabelLayout {
+    int visibleBindings = 0;
+    int overflowBindings = 0;
+    int totalLines = 0;
+};
+
+[[nodiscard]] inline StackedKeyLabelLayout computeStackedKeyLabelLayout(int bindingCount, float areaHeight,
+                                                                        float lineHeight) noexcept {
+    if (bindingCount <= 0 || areaHeight <= 0.0f || lineHeight <= 0.0f) {
+        return {};
+    }
+    const auto maxLines = juce::jmax(1, static_cast<int>(areaHeight / lineHeight));
+    if (bindingCount <= maxLines) {
+        return { bindingCount, 0, bindingCount };
+    }
+    if (maxLines == 1) {
+        // 极端窄高比下没有独立行可放折叠提示，退回把计数附在唯一标签上。
+        return { 1, bindingCount - 1, 1 };
+    }
+    const auto visible = maxLines - 1;
+    return { visible, bindingCount - visible, maxLines };
+}
+
 // Keyboard display settings (persisted via SettingsModel)
 struct KeyboardSettings {
     static constexpr float kMinFadeSpeed = 0.50f;

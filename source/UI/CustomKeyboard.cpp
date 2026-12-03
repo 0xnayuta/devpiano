@@ -131,19 +131,29 @@ void drawStackedPianoKeyLabel(juce::Graphics& g, const juce::String& text, juce:
         return;
     }
 
-    const auto lineCount = juce::jmin(2, lines.size());
-    const auto blockHeight = lineHeight * static_cast<float>(lineCount);
+    // 按标签区域高度决定可显示行数；容量内全部显示，超出时保留最后一行
+    // 作为独立 "+N" 折叠提示，避免读成 "K+1" 这样的键名。
+    const auto layout = devpiano::ui::computeStackedKeyLabelLayout(lines.size(), area.getHeight(), lineHeight);
+    if (layout.totalLines <= 0) {
+        return;
+    }
+    const auto blockHeight = lineHeight * static_cast<float>(layout.totalLines);
     auto y = area.getY() + (area.getHeight() - blockHeight) * 0.5f;
-    for (int i = 0; i < lineCount; ++i) {
+    const auto inlineOverflow = layout.overflowBindings > 0 && layout.totalLines == layout.visibleBindings;
+    for (int i = 0; i < layout.visibleBindings; ++i) {
         auto label = compactPianoKeyLabel(lines[i]);
-        if (i == lineCount - 1 && lines.size() > lineCount) {
-            // 两行渲染上限之外仍有绑定：末行追加 "+N" 提示被折叠的数量，
-            // 不静默丢弃（完整列表由 QWERTY 看板展示）。
-            label << "+" << juce::String(lines.size() - lineCount);
+        if (inlineOverflow && i == layout.visibleBindings - 1) {
+            // 极端窄高比下没有独立行可放折叠提示，只能附在末行。
+            label << "+" << juce::String(layout.overflowBindings);
         }
         g.drawText(label, juce::Rectangle<float>(area.getX(), y, area.getWidth(), lineHeight),
                    juce::Justification::centred, false);
         y += lineHeight;
+    }
+    if (layout.overflowBindings > 0 && !inlineOverflow) {
+        g.drawText(juce::String("+") + juce::String(layout.overflowBindings),
+                   juce::Rectangle<float>(area.getX(), y, area.getWidth(), lineHeight), juce::Justification::centred,
+                   false);
     }
 }
 
