@@ -29,9 +29,11 @@ PluginOperationController::PluginOperationController(PluginOperationHost& ownerI
 }
 
 PluginOperationController::~PluginOperationController() {
-    // Keep the latest in-memory list in the settings snapshot before clearing
-    // the callback; the final settings save will persist it.
+    // 把最新的内存列表写入 settings 快照并立即落盘：MainComponent 的最终
+    // saveSettingsNow() 发生在本析构之前，这里若不保存，扫描节流跳过的
+    // 结果会随进程退出静默丢失。
     appSettings.knownPluginListState = pluginHost.createKnownPluginListXml();
+    owner.persistSettingsModelSnapshot();
     // Clear the incremental callback first: cancelVst3ScanSession() below may
     // fire it (when knownPluginList already contains entries).  Without this
     // clear, the host would keep a std::function that captures a freed
