@@ -15,7 +15,8 @@ VST3 插件宿主是 devpiano 连接现代专业音频制作与高品质虚拟�
 3. **XML 缓存持久化与极速冷启动**：已扫描插件列表以 `KnownPluginList` XML 持久化于设置中，冷启动时秒级恢复缓存，避免每次启动重复重扫；
 4. **失败文件细粒度追踪**：清晰记录每个扫描失败的文件路径（`lastScanFailedFiles`），Logger 详细输出失败原因，UI 友好提示 `(see log)`；
 5. **生命周期所有权**：实例替换、重扫与退出先关闭 Editor、停止 callback，再释放实例，消除宿主已知的并发卸载路径；不承诺解决第三方插件内部 deadlock；
-6. **增量扫描持久化**：已发现 description 同步保存；dead-man's pedal 恢复时把故障项加入黑名单并推迟。正常返回的保存结果有测试依据，进程崩溃、强杀和断电的端到端结果仍单列未验证。
+6. **增量扫描持久化**：已发现 description 经节流同步保存；dead-man's pedal 恢复时把故障项加入黑名单并推迟，扫描摘要报告黑名单数量与重试提示。正常返回的保存结果有测试依据，进程崩溃、强杀和断电的端到端结果仍单列未验证。
+7. **首次启动非阻塞**：首次启动扫描由 `AsyncUpdater` 会话推进，不阻塞主窗口构造；扫描面板刷新节流 100 ms，增量 XML 落盘节流 250 ms，完成时提交最终结果，控制器析构仍保存最新列表。
 
 ---
 
@@ -101,16 +102,16 @@ VST3 插件宿主是 devpiano 连接现代专业音频制作与高品质虚拟�
 
 ### 3.6 崩溃安全扫描持久化与 dead-man's pedal
 
-- **增量持久化**：`PluginHost::advanceVst3ScanStep()` 每推进一个插件即比对新旧类型数，一旦命中新插件，立即通过 `ScanIncrementalCallback` 交给 `PluginOperationController` 同步写入设置（`knownPluginListState`），而不是等扫描全部结束才落盘。扫描被中断或第三方插件崩溃时，已扫到的插件不会一起丢失；
+- **增量持久化**：`PluginHost::advanceVst3ScanStep()` 每推进一个插件即比对新旧类型数，一旦命中新插件，立即通过 `ScanIncrementalCallback` 通知 `PluginOperationController`；UI 刷新节流至 100 ms，XML 设置写入节流至 250 ms，而不是等扫描全部结束才落盘。扫描被中断或第三方插件崩溃时，已扫到的插件不会一起丢失；
 - **扫描目标先行落盘**：`scanPlugins()` 在首个插件被探测前就持久化扫描路径，崩溃后下次启动仍知道要恢复哪个目录；
-- **dead-man's pedal 恢复**：`beginVst3ScanSession()` 读取 dead-man's pedal 文件，将其记录的崩溃插件加入 `KnownPluginList` 黑名单，使其被推迟到扫描序列末尾——单个劣质插件不再让每次扫描都卡在同一位置；
+- **dead-man's pedal 恢复**：`beginVst3ScanSession()` 读取 dead-man's pedal 文件，将其记录的崩溃插件加入 `KnownPluginList` 黑名单，使其被推迟到扫描序列末尾——单个劣质插件不再让每次扫描都卡在同一位置；目录不可写或读取失败时回退临时目录并报告原因。扫描摘要同时报告黑名单数量与重试提示，不再只留在日志；控制器析构时保存最新列表，避免被 250 ms 节流跳过的结果随退出丢失；
 - **取消同样保留成果**：`cancelVst3ScanSession()` 与单文件导入（`addVst3FileToKnownList()`）也触发增量回调，中途取消或导入不会丢弃已发现的插件。
 
 上述行为由 `source/tests/PluginScanPersistenceTest.cpp` 以可注入的 dead-man's pedal 路径做确定性验证；真实进程强杀与崩溃的端到端表现仍需手工回归（见 §4 PLG-009 / PLG-010）。
 
 ### 3.7 加载慢插件与取消限制（Slow Plugin Load & Cancellation Limitations）
 
-- **同步创建与无强杀保证**：第三方 VST3 插件的实例化（`formatManager.createPluginInstance()`）与初始化（`prepareToPlay()`）在消息线程上的音频重建守卫中同步执行。若第三方插件在构造函数或初始化中永久卡死，宿主无法在不损坏进程堆状态的情况下强行打断（Win32 `TerminateThread` 会破坏互斥量与 CRT 堆，被严格禁止）；
+- **同步创建与无强杀保证**：第三方 VST3 插件的实例化（`formatManager.createPluginInstance()`）与初始化（`prepareToPlay()`）在消息线程上的音频重建守卫中同步执行。总线配置默认按立体声协商，失败时重试仅输出或原生布局，避免 mono 输入插件被误判为不可用。若第三方插件在构造函数或初始化中永久卡死，宿主无法在不损坏进程堆状态的情况下强行打断（Win32 `TerminateThread` 会破坏互斥量与 CRT 堆，被严格禁止）；
 - **分片扫描取消边界**：`cancelVst3ScanSession()` 在分片之间由消息线程调用，保留已发现成果并触发 XML 持久化回调；这不是插件加载的可中断取消按钮。单个 `scanNextFile` 同步探测永久阻塞时，消息线程无法处理下一次取消调用。
 
 ### 3.8 分层实时架构与框架锁边界（Layered Realtime Architecture & Framework Lock Boundaries）

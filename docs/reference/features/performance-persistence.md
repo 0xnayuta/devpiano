@@ -139,7 +139,8 @@
 
 ### 2.4 文件与时间线准入
 
-- **文件容量与内存预算**：原生文件与 JSON 最大上限均为 **32 MiB**（`maxPerformanceFileSizeBytes`），单个 MIDI 帧原始数据上限为 **1 MiB**，解码累计 MIDI 字节受 **32 MiB** 预算约束。文件流读取时校验 `streamLength == fileSize` 且无短读；
+- **文件容量与内存预算**：原生文件与 JSON 最大上限均为 **32 MiB**（`maxPerformanceFileSizeBytes`），单个 MIDI 帧原始数据上限为 **1 MiB**，解码累计 MIDI 字节受 **4 MiB** 预算约束（`kMaxDecodedMidiBytes`），内嵌预设上限 **1024** 项（`kMaxEmbeddedPresets`）。文件流读取时校验 `streamLength == fileSize` 且无短读；
+- **事件与回放准入**：常规录制事件预算为 **100000**（`kMaxPerformanceEvents`），NoteOff/踏板释放等强制事件可在预留容量 **`2 * 100000 + 48`**（`kMaxRecordedTakeEvents`）内继续写入；原生文件加载与回放按该预留容量、预设上限和解码 MIDI 字节准入，回放 MIDI 容量上限 **16 MiB**（`kMaxPlaybackMidiCapacityBytes`）。MIDI 导入等不可信输入仍使用常规事件预算；超限文件或 Take 拒绝，不截断后继续消费；
 - **编码校验与解析安全**：分配前校验正整数字节前缀、JUCE 专有负载字符及末尾填充位；构造 MidiMessage 前校验状态/数据字节与有界 Meta VLQ，畸形或截断帧拒绝。不用通用 Base64 decoder 替代该协议。
 - **时间线数值准入**：采样率严格限制在 8000–384000 Hz；`lengthSamples` 与事件 `timestampSamples` 拒绝负数、非数值及不可表示的整数缩放；事件采样戳必须位于 `[0, lengthSamples]`；
 - **预设与绑定合法性校验**：落盘与加载时，校验全部 `presetChange` 事件的 `presetId` 均在 `take.presets` 范围内；校验全部内嵌预设绑定的触发动作为 `keyDown`（显式 keyUp 或未知动作拒绝保存与加载）；
@@ -186,4 +187,4 @@ $$R = \frac{f_{\text{device}}}{f_{\text{take}} S}, \qquad t_{\text{playback}} = 
 | **PRF-012** | 失败与延迟结果隔离 | 失败打开/保存保持当前身份；切换 Take 后提交旧信息或保存结果，当前文件不被改写 | [x] Windows 真实文件消费者验证通过 |
 | **PRF-013** | 生产 Notes 键入/确认/取消 | 在实际 Info 窗口键入两行并确认，会话和绑定文件均保存；再次修改后取消，两者保持原值，诊断列表仍只读 | [x] Windows 实际窗口与文件字节验证通过 |
 
-自动化回归由 `PerformanceFileTest` 覆盖当前 Schema v4 精确整数版本准入、内嵌快照往返、时间戳稳定排序、MIDI 帧与 Base64 预算防御、Take 代际隔离与事务写出；所有测试均在隔离临时目录中运行，零历史静态样本依赖。
+自动化回归由 `PerformanceFileSaveLoadTest`（`source/tests/PerformanceFileTest.cpp`）覆盖当前 Schema v4 精确整数版本准入、内嵌快照往返、时间戳稳定排序、MIDI 帧与 Base64 预算防御、Take 代际隔离与事务写出；所有测试均在隔离临时目录中运行，零历史静态样本依赖。

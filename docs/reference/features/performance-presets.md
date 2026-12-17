@@ -117,7 +117,7 @@
 
 - `uuid` 是文件身份，`name` 是可变显示名称。另存为新预设生成新 UUID；重命名、自动保存和导入保留已有 UUID。
 - 仅准入当前整数版本 `2`；浮点数（如 `2.0`）、字符串版本（如 `"2"`）及非 2 整数（如 `1`、`999`）一律拒绝。缺失或空白 UUID 拒绝（UUID 读取只校验字符串 trim 后非空，不作 UUID 格式正则认证），不根据名称补生成身份或迁移 v1 文件。内置 Default 使用固定身份，新文件预设显式生成 UUID。
-- 启动恢复只匹配已保存 UUID；旧名称不作为第二条查找路径。目录扫描发现重复 UUID 时记录告警日志，按 UUID 激活时因身份歧义明确拒绝（`[Preset] ambiguous permanent identity rejected`），绝不猜测目标。列表显示名称，运行绑定保存 UUID，磁盘路径仍由当前名称规范化得到。
+- 启动恢复只匹配已保存 UUID；旧名称不作为第二条查找路径。目录扫描先按完整路径稳定排序，同一 UUID 的多份文件只保留排序后的首个文件并记录告警；导入拒绝与缓存重复的 UUID，按 UUID 激活遇到重复身份仍明确拒绝（`[Preset] ambiguous permanent identity rejected`），绝不猜测目标。列表显示名称，运行绑定保存 UUID，磁盘路径仍由当前名称规范化得到。
 - 原生演奏另外保存 Take 内的预设和 `AcousticSnapshot`，包含音源、Master/ADSR、物理/空间与层状态。移调/follow mask 是录制时输入配置，不对已保存音符执行二次变换；不能把预设配置子集误写成全部运行时字段都已持久化。
 - **VST3 宿主插件独立性**：`.devpiano.preset` 保存 `layers` 模式和增益，但不包含、切换或持久化 VST3 实例/内部状态；插件仍由 `PluginHost` 独立管理。双层启用时固定 Piano + 当前单 VST3，内置物理参数不写入插件，公共 Master/Reverb 只执行一次。
 - 键位 `action.trigger` 只接受 `"keyDown"`，该可选字段缺省时仍默认 `"keyDown"`。显式 `"keyUp"` 或未知值在加载时拒绝，保存也不把非法内存状态静默改写为有效绑定；原文件与当前应用预设保留。
@@ -128,7 +128,7 @@
 
 ### 2.1 声学与物理拟真对象（`acoustics`）
 
-字段的键名、默认值、值域与显示缩放以 `PianoAcousticParameterDescriptors` 为唯一来源（[ADR-017](../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)）；下表记录预设文件中的契约。
+字段的键名、默认值、值域与显示缩放以 `PianoAcousticParameterDescriptors` 为唯一来源（[ADR-017](../../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)）；下表记录预设文件中的契约。
 
 | 属性字段 | 数据类型 | 取值范围与默认值 | 含义与声学作用 |
 |---|:---:|:---:|---|
@@ -170,6 +170,7 @@
 - **调号与移调字段契约**：`captureCurrentState()` 会将当前运行期的 `appSettings.keySignature` 与 `appSettings.midiTranspose` 捕获至 JSON `"keyboard"` 节点，以记录保存时的调性上下文；但在 `PresetFlowSupport::commitPreset()` 激活预设时，这两项**故意不覆写**（intentionally not overwritten）`appSettings` 的全局调号与移调设置。全局调号属于全局设置对话框管理的运行级偏好，不随预设切换意外改变，确保启动恢复和常规切换不冲掉用户当前设置。相比之下，在演奏录制回放中，`PresetFlowSupport::applyRecordedPresetUi()` 会通过内嵌的 `RecordedPreset.acoustic` 恢复当时的移调 offset 与使能状态。
 - **残影收缩系数（`fadeSpeed`）**：`keyboard.fadeSpeed` 是每帧指数收缩系数，范围 `0.50 .. 0.99`，默认 `0.92`。设置、预设和显示组件使用同一限幅；输入中的 `1` 或更大值钳至 `0.99`，不会保留不收缩的动画端点。
 - **输入索引与投影映射**：绑定音符、逐键标签与颜色仍按配置输入 MIDI 音符保存，不把当前 Group/modifier/矩阵变换后的输出写回预设。两张看板通过映射层投影显示最终身份；在输出位置新建绑定时保存对应输入音符，避免后续再次移调。
+- **矩阵与绑定准入**：可选 `channelMatrix` 字段缺失时按逐通道恒等、`active=true` 与默认 `followKey` 继承；非有限数值先收敛到安全默认或区间，物理 key code 规范化，重复或非法绑定拒绝整份预设，不静默改写原文件。
 
 ---
 
@@ -186,9 +187,10 @@
 - **自动发现**：启动时自动扫描 `DevPiano/Presets/` 目录下的全部 `.devpiano.preset` 文件并填充下拉列表；
 - **Save As New（另存为）**：弹出 `JiveModalDialog::launchSingleInput`，输入名称后保存新文件并立即激活；
 - **Rename（重命名）**：规范化名称后比较 JUCE File 路径身份；同路径（含 Windows 大小写等同路径）事务更新，不删除自身，也不弹独立目标覆盖确认。不同路径已有目标先显示确认，取消保留两份原数据；确认后先写临时目标并暂存源，再替换目标，失败恢复源。回滚自身失败时保留源备份并记录路径，成功则保持 UUID；不承诺跨文件断电原子性。
-- **Delete（删除）**：弹出 `JiveModalDialog::launchConfirm` 确认弹窗，确认后删除物理文件并安全切换预设；
-- **拖放导入**：拖入 `.devpiano.preset` 文件经 `loadPreset()` 严格校验版本（整数 2）与有效 UUID；目标路径由预设名称规范化得到（`resolvePresetFile(name)`）。若目标文件已存在，弹出 `JiveModalDialog::launchConfirm` 请求用户确认覆盖，取消则不触碰既有文件；确认或无同名时写入目标文件、刷新缓存并应用该预设。导入保留文件内的原有 UUID；若导入的预设与已有不同名预设存在相同 UUID，扫描目录时记录重复告警，后续通过 UUID 激活将因身份歧义被拒绝，不发生静默覆盖。
+- **Delete（删除）**：弹出 `JiveModalDialog::launchConfirm` 确认弹窗，确认后删除物理文件并安全切换预设；删除失败保持当前会话并显示错误，不回退 Default；
+- **拖放导入**：拖入 `.devpiano.preset` 文件经 `loadPreset()` 严格校验版本（整数 2）与有效 UUID；目标路径由预设名称规范化得到（`resolvePresetFile(name)`）。若目标文件已存在，弹出 `JiveModalDialog::launchConfirm` 请求用户确认覆盖，取消则不触碰既有文件；确认或无同名时写入目标文件、刷新缓存并应用该预设。导入保留文件内的原有 UUID，但与缓存中已有预设重复的 UUID 直接拒绝并提示；目录扫描也会剔除重复 UUID，不发生静默覆盖。
 - **启动恢复与自动保存**：启动恢复保留预设永久身份，同时设置控制器 `currentPresetId` 和设置 `lastActivePresetId`，并使用其布局、矩阵与显示配置；声学字段从 Settings 的工作副本恢复，不以预设文件覆盖未另存的调整，也不触发自动保存。主动选择预设或快捷键切换仍走完整激活路径，应用其 `acoustics`；预设缺失或身份歧义时回退 Default 的映射/显示，并继续保留 Settings 声学工作状态。文件身份由激活入口显式传入，不以 `layout.id` 推断；用户预设可以继承内置布局 ID，只有真正内置 Default 才无文件绑定。
+- **切组自动保存防抖**：组切换触发设置与当前预设自动保存；250 ms 内的连续切组合并为最后一次延迟写入，SafePointer 与序号丢弃析构后或更新切换的旧回调，最终状态仍落盘。
 - **故障恢复边界**：若文件系统同时阻止目标提交和源文件回滚，保留源备份并在日志记录路径，不删除唯一原始数据；提交成功后若备份清理被外部阻止，同样保留并记录。正常失败/取消场景的字节保留与临时文件清理已直接验证，不宣称断电或强杀具备跨文件原子性。
 
 ---

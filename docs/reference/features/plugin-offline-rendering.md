@@ -80,7 +80,7 @@ WavExportTask::startAsync() (现代化非阻塞异步工作线程启动)
 `WavExportTask` 采用完全非阻塞异步任务模型：
 - **纯异步任务流（`startAsync`）**：消除主线程嵌套模态循环与休眠，基于 `startAsync(onComplete)` 异步派发；`CMakeLists.txt` 仅在 `devpiano_tests` 测试目标保留 `JUCE_MODAL_LOOPS_PERMITTED=1`，主应用 `devpiano` 目标不定义该宏；
 - **乐器端点路由**：`renderTakeThroughInstrumentEndpoint()` 根据 options 与整个 Take 的层需求选择内置或独立插件复合路径，先检查双层插件依赖，再创建输出。层配比与采样边界由有效快照决定。
-- **无锁进度传递**：后台线程通过 `std::atomic<double> currentProgress` 和 `std::atomic<bool> cancelRequested` 与主线程通信；
+- **无锁进度传递**：后台线程通过 `std::atomic<double> currentProgress` 和 `std::atomic<bool> cancelRequested` 与主线程通信；状态文本包含目标文件名与百分比（`Exporting <file> ... <percent>%`），在 0% 与每 10% 更新一次，进度条宽 280 px 并居中；
 - **协作取消与退出**：Cancel / ESC / 窗口关闭只设置取消请求，显示“正在取消导出”；Timer 不因取消请求或提前 finished 标志释放任务，只在实际线程退出后收尾。主应用退出保持消息循环等待导出完成，直接析构与 `runSync()` 无限等待兜底，不调用有限超时的 `stopThread()` 强杀。
 - **提交边界**：后台在块循环及 writer 关闭后的最终回调检查取消；提交前取消保留原目标并清理自有临时文件。已成功提交不能被之后的 UI 消息撤销。
 - **验证范围**：真实原生 mode-aware VST3、event 阻塞超过旧强停窗口的取消、回调内自销毁、资源/临时文件和实际保存对话框/应用退出已在隔离 Windows 消费者验证，复建输入见 [Phase C 实施记录](../../archive/audit-004-code-quality-fix-phases.md#phase-c-实施记录与直接验证2026-10-03)。冷路径图形驱动资源与正式任务资源分开记录，不外推所有厂商插件、断电或完整实时/离线声学闭包。
@@ -88,7 +88,7 @@ WavExportTask::startAsync() (现代化非阻塞异步工作线程启动)
 
 ### 3.4 内置合成器声学参数快照对齐与导出契约（`WavExportOptions`）
 
-`buildWavExportOptions()` 注入当前有效参数；Take 快照在其采样点替换参数。参数元数据的键名、默认值与显示缩放以 `PianoAcousticParameterDescriptors` 为单一来源（[ADR-017](../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)），`buildWavExportOptions()` 的 clamp 复用该表。两条离线路径先提交初始 reverbSpace/reverbWet 再 `prepare()`，避免起音沿用 `RoomReverbEngine` 的内部默认 wet。实际 Piano 整段实时/WAV 对照覆盖非零 wet、同采样快照/NoteOn 与后续原身份释放；不外推第三方声音逐比特相同。参数范围如下：
+`buildWavExportOptions()` 注入当前有效参数；Take 快照在其采样点替换参数。参数元数据的键名、默认值与显示缩放以 `PianoAcousticParameterDescriptors` 为单一来源（[ADR-017](../../decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)），`buildWavExportOptions()` 的 clamp 复用该表。两条离线路径先提交初始 reverbSpace/reverbWet 再 `prepare()`，避免起音沿用 `RoomReverbEngine` 的内部默认 wet。实际 Piano 整段实时/WAV 对照覆盖非零 wet、同采样快照/NoteOn 与后续原身份释放；不外推第三方声音逐比特相同。参数范围如下：
 
 1. **基础发声与音色包络**：`masterGain`、`adsr`、`builtinTone`（`piano` 或 `sine`）、`pianoBrightness`、`pianoHammerHardness`、`hammerVoicing`、`pianoResonance`；`hammerVoicing` 仅作用于内置 Piano，非法锚点使离线导出明确失败；
 2. **微调律制与基准音高**：`temperament`（6 大古典律制：`equal`、`just`、`pythagorean`、`meantone`、`werckmeister3`、`kirnberger3`）与 `referencePitchA4`（400.0 ~ 480.0 Hz，默认 440.0 Hz；内置实时与离线路径共用 `TemperamentEngine::clampReferencePitch()`）；
@@ -122,7 +122,7 @@ WavExportTask::startAsync() (现代化非阻塞异步工作线程启动)
 | **WAV-001** | 内置物理建模钢琴离线导出 | 在未加载插件下录制演奏并导出 WAV，导出的音频具有真实的物理建模钢琴音色 | [x] 已通过 (内置引擎与自动化双向对照验证) |
 | **WAV-002** | VST3 插件音色离线导出 | 加载 VST3 插件后录制演奏并导出 WAV，导出的音频为该 VST3 插件的真实音色 | [x] 已通过 (Phase C/D/E 原生 mode-aware VST3 夹具验证；未外推商业厂商插件) |
 | **WAV-003** | 导出期间实时弹奏解耦 | 导出长时间 WAV 期间，在前台按键盘弹奏，实时发声不受影响，导出音频中无键盘杂音 | [x] 已通过 |
-| **WAV-004** | JIVE 进度条平滑刷新 | 导出过程中观察 JIVE 进度条从 0% 平滑推进至 100%，状态文本实时显示进度百分比 | [x] 已通过 |
+| **WAV-004** | JIVE 进度条平滑刷新 | 导出过程中观察 JIVE 进度条从 0% 平滑推进至 100%，状态文本显示目标文件名与实时百分比 | [x] 已通过 |
 | **WAV-005** | 中途协作取消与文件收尾 | Cancel 后显示取消中；等待正在执行的 block 返回再释放任务，目标目录无未完成输出，已有目标字节保留 | [x] 已通过 (Windows 原生慢插件事件阻塞与句柄/临时文件验证，EVID-023) |
 | **WAV-006** | 目标路径无权限容错 | 导出至只读目录或非法路径，弹窗提示错误，Logger 记录日志，程序不崩溃 | [x] 已通过 |
 | **WAV-007** | 空 Take 导出拦截 | 在无录制且无导入状态下，Export WAV 按钮自动保持 Disabled | [x] 已通过 |

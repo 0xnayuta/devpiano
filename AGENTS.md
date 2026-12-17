@@ -92,6 +92,7 @@
 - **默认仅使用 Debug 构建**。Release 构建（`--release`）仅在用户明确要求时才执行，或由用户手动进行。不要主动发起 Release 构建。
 - 关键修改后优先使用项目脚本验证，而不是直接手写 `cmake --build .`。
 - **clang-tidy 只在迭代边界执行全量检查（`./scripts/dev.sh tidy --all`），禁止提交前逐文件运行**——诊断由 clangd 波浪线实时提示（`.clangd` 已启用），全量在迭代边界兜底。例外：修改 `.clang-tidy` / `.clang-format` 配置后可用单文件快速验证配置效果；全量 tidy 已报错后的修复循环按下方失败复跑规则执行。
+- **Clang 零警告使用 `./scripts/dev.sh clang-check`（ADR-018）**：以 `-fsyntax-only` 重放 `build-wsl-clang/compile_commands.json` 并启用 `-Werror`，覆盖 MSVC 不报告的告警；执行前先运行 `./scripts/dev.sh wsl-build --configure-only` 刷新数据库。
 - **全量门禁失败后的修复循环只重跑失败项**：`./scripts/dev.sh win-test` 或 `./scripts/dev.sh tidy --all` 报错后，测试优先用 `./scripts/dev.sh win-test --name <suite>` / `--category <DevPiano/...>` 定向复跑失败 suite，需要复用 CTest 失败记录时用 `./scripts/dev.sh win-test -- --rerun-failed`；tidy 只对失败代码文件执行 `./scripts/dev.sh tidy <files...>`。禁止每次修复后重复全量测试或全量 tidy；修复完成、正式收口前再执行一次全量门禁确认。
 - 需要快速检查环境时，先运行：
 
@@ -170,8 +171,11 @@ devpiano 是个人维护、尚未承诺稳定兼容性的开发中桌面应用�
 # 增量静态检查（clang-tidy，仅配置变更验证或全量失败后的定向复检；日常提交前不做）
 ./scripts/dev.sh tidy
 
-# 全量静态检查（迭代边界门禁，约 19 分钟；唯一例行 clang-tidy 执行点）
+# 全量静态检查（迭代边界门禁；唯一例行 clang-tidy 执行点）
 ./scripts/dev.sh tidy --all
+
+# Clang -Werror 静态告警门禁（ADR-018；需先刷新编译数据库）
+./scripts/dev.sh clang-check
 
 # 仅刷新 WSL configure / compile_commands.json（clangd/LSP 依赖此文件）
 ./scripts/dev.sh wsl-build --configure-only

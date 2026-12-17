@@ -223,7 +223,7 @@ UI 单元测试位于 `source/tests/`。依据 [ADR-016](../../decisions/ADR-016
 | `JiveModalDialogTest` | 长消息与混排裁剪边界 | 不同宽度下的英文、不可分割长名称、码点构造中文、显式换行及中英混排；最后一行完整，正文不侵入操作区 | [x] 单元测试基线 |
 | `JiveModalDialogTest` | 生产输入机制 | 使用生产 ViewHost 构建 Notes，注入字符和回车验证多行编辑；诊断 ListEditor 拒绝输入 | [x] 单元测试基线 |
 | Windows 生产窗口消费者 | 真实窗口与生命周期 | 中英及内容缩放矩阵、输入确认／取消、验证拒绝、绑定编辑／按键捕获、真实 WAV 成功及协作取消；用户目录无变化 | [x] 历史直接验证基线 |
-| `StyleCatalogTest` | 动态圆角 | 固定 bounds 连续 radius 0→30→0，角像素立即匹配当前半径，不等待 resize | [x] 单元测试基线 |
+| `JiveBehaviorTest` | 动态圆角 | 固定 bounds 连续 radius 0→30→0，角像素立即匹配当前半径，不等待 resize | [x] 单元测试基线 |
 | `JiveCoreValuesTest` | 值、对象、过渡与布局缓存契约 | Length px/%/auto 与单位插值；transition 替换/移除通知与回调自毁；解析对象父链与成对解绑；样式 calculated 隔离；约束版本、方向、margin、文本与 line-spacing 缓存失效；word-wrap 重排；Flex gap 色板几何 | [x] 单元测试基线 |
 | `LayoutGoldenTest` | 16 通道 CSS Grid | 解释后的跟随开关两行对齐、列顺序、行高与网格容器几何，不单独复制布局树声明 | [x] 单元测试基线 |
 | `SettingsLayoutModelTest` | 生产组件解释与输入隔离 | 实际宿主中的设备/调号/显示/声学控件类型；语言刷新保留滚动位置，控件与背景鼠标滚轮隔离；百分比声学滑块 model → display → model 往返 | [x] 单元测试基线 |
@@ -231,6 +231,7 @@ UI 单元测试位于 `source/tests/`。依据 [ADR-016](../../decisions/ADR-016
 | 生产 Settings 窗口 | 调号与跟随交互 | 实际 transpose 开关关闭时 followKey 禁用、开启时可编辑；不以属性赋值回读当业务证明，见 Phase G/H 消费者证据 | [x] 历史直接验证基线 |
 | `StyleCatalogTest` | Metro toggle checked 样式 | 验证 Metro 与传输按钮使用一致的中性轮廓，checked 状态不引入额外强调色 | [x] 单元测试基线 |
 | `StyleCatalogTest` | 语义标题语言联动 | 代表性容器、编辑器、预设与速度控件标题随语言切换变化并恢复，不固定具体译文 | [x] 单元测试基线 |
+| `JiveBehaviorTest` | 插件过滤布局切换 | 生产可见性 helper 切换过滤框宽度、边距与选择器宽度并重排操作行，UI 与测试共用同一布局来源 | [x] 单元测试基线 |
 | `QwertyViewModelTest`    | 和声色相与对比度 | 验证 12-TET 和声色相间隔、八度同色、三全音互补与文字对比度算法 | [x] 单元测试基线 |
 | `LayoutGoldenTest`       | 主窗口与设置布局几何 | 主窗口／设置解释及 1280x720、1920x1080 几何；980x740 展开与 980x580 折叠态下，88 键键床完整位于横向滚动条可视高度内；弹窗几何由 JiveModalDialogTest 独立验证 | [x] 单元测试基线 |
 | `ViewHostTest` | 宿主生命周期、查找与活组件状态 | 解释加载与清理、无 `setup-in-progress` 残留、强类型/缺失组件查找、enabled/visible 属性传播到真实按钮、滑块原生值回写布局树，以及重载/移动/宿主销毁后继续变更外部布局树 | [x] 单元测试基线 |

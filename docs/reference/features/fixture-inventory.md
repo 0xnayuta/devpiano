@@ -1,7 +1,7 @@
 # MIDI / Performance 测试夹具清单
 
 > 用途：记录固定 MIDI fixture 样本库与程序化 performance 测试输入，作为 MIDI 导入/导出/roundtrip/回放行为与自动化测试的统一输入基准。
-> 适用范围：服务于 `MidiFileImporterTest`、`PerformanceFileTest` 与日常冒烟测试。项目状态以 [roadmap](../../roadmap/roadmap.md) 为准。
+> 适用范围：服务于 `source/tests/MidiFileImporterTest.cpp`、`source/tests/PerformanceFileTest.cpp` 中的导入与持久化套件及日常冒烟测试。项目状态以 [roadmap](../../roadmap/roadmap.md) 为准。
 > 更新时机：新增或修改 fixture 文件时。
 
 ## 1. 概述与定位
@@ -51,8 +51,8 @@ tests/fixtures/
 ### 验收与维护标准
 
 - [x] 固定 MIDI 夹具的名称、内容和用途均在上述表格中列明；原生演奏输入由程序化构建覆盖。
-- [x] `MidiFileImporterTest` 消费固定 MIDI 样本；原生持久化回归使用程序化 Take 与隔离目录，历史静态 Performance 样本已全部退役，不再维护旧格式夹具。
-- [x] 自动化测试通过 `source/tests/MidiFileImporterTest.cpp` 与 `PerformanceFileTest.cpp` 全面覆盖。
+- [x] `MidiFileImportSmokeTest`、`MidiFileImportDetail`、`MidiTrackMergeEngineTest` 与 `MultiTrackPerformanceFileRoundTripTest` 消费固定 MIDI 样本；原生持久化回归使用程序化 Take 与隔离目录，历史静态 Performance 样本已全部退役，不再维护旧格式夹具。
+- [x] 自动化测试通过 `source/tests/MidiFileImporterTest.cpp` 与 `source/tests/PerformanceFileTest.cpp` 全面覆盖。
 - [x] 测试夹具相对寻址遵循 TEST-014 纪律，不依赖执行时 CWD。
 
 ### 风险与维护边界
@@ -65,4 +65,4 @@ tests/fixtures/
 
 ### 与导入和持久化测试的关系
 
-MIDI 样本用于 `MidiFileImporterTest` 的全轨并轨、Tempo Map、通道分配与结构错误回归；`PerformanceFileTest` 覆盖当前原生 v4、内嵌预设快照、版本拒绝及事务写出。`DP_TRACE_MIDI` 仅辅助诊断，不把断言数或用例数作为固定基线。
+MIDI 样本用于导入套件的全轨并轨、Tempo Map、通道分配与结构错误回归；`PerformanceFileSaveLoadTest` 覆盖当前原生 v4、内嵌预设快照、版本拒绝及事务写出。`DP_TRACE_MIDI` 仅辅助诊断，不把断言数或用例数作为固定基线。

@@ -126,8 +126,11 @@ source/
   - **调律与被动段共鸣**：`PianoTuning.h` 将第一分音归一化、独立律制与 A4 锚点拉伸统一到 Piano；`DuplexResonance` 的固定双模态只由主弦驱动，0 旁路、越 Nyquist 禁用，原通道持有到尾音结束；
   - **声学风格作用域**：`PianoStyle.h` 定义固定参数化风格（含琴盖位置与 Room 空间/干湿），由实际字段反推 Custom/风格标签；NY Steinway D Classical 使用独立非零 `HammerVoicing` 锚点与 9% Concert Hall 干湿，默认 Standard 保持中性。普通预设保存核心琴槌/泛音字段与调律/共鸣，Take 快照和 WAV 消费相同参数；不改变插件、Master、音源选择、键位或全局调号；
   - **主弦组件边界**：`PianoMainString` 拥有分音准入/安装、固定分音状态、Magic Circle 递推、双阶段衰减/Bloom、Pitch Glide/Spatial Diffusion 和主弦分音静音；`PianoSynthVoice` 保留音符身份、`triggerCounter`、ADSR、hammer/damper 瞬态、Duplex、等功率声像、scratch 输出与整个 Voice 停止。Phase 43-1 将音板/交感/琴盖/视角/尾音所有权迁至 `PianoWholeBodyBus`；Voice 不再持有这些子系统。R10 将 Voice 的实例 DSP/配置状态收为 private，生产消费者只使用 JUCE override 和语义 setter；既有测试通过明确 friend 观察内部状态，不提供生产可写访问器。
-  - **最终所有权地图**：`BuiltinSynthesiser` 持有 16 通道踏板真值、声部分配、唯一的机械 `PianoPedalAcoustics`（仅 `PedalTransient`）和唯一的 `PianoWholeBodyBus`（24 峰音板、8 kHz 湿路径、共享交感弦池、琴盖、视角、调律与尾音预算）；`PianoSynthVoice` 只持有单音生命周期、ADSR、hammer contact/damper、`PianoMainString`、Duplex、等功率声像和输出增益；音符开关键在 Voice start/stop 时进入共享弦池。`PianoNoteSetup` 是纯起音计算；`PianoMainString` 是主弦状态与合成；`PianoMechanicalTransients` 由 Voice 和 pedal owner 分别组合。`AudioEngine` 继续持有 Room、Master 和层路由。总线只在 Panic / `allNotesOff(0,false)` / CC120 清空且无其他活动声部、采样率重准备和 rebuild 时硬 reset；单声部 stopNote 不 reset。以上是当前架构，R5/R7/R0 基线与 Phase 43-1 不能混写。
+  - **最终所有权地图**：`BuiltinSynthesiser` 持有 16 通道踏板真值、声部分配、唯一的机械 `PianoPedalAcoustics`（仅 `PedalTransient`）和唯一的 `PianoWholeBodyBus`（24 峰音板、8 kHz 湿路径、side 扩散、共享交感弦池、琴盖、视角、调律与尾音预算）；`PianoSynthVoice` 只持有单音生命周期、ADSR、hammer contact/damper、`PianoMainString`、Duplex、等功率声像和输出增益；音符开关键在 Voice start/stop 时进入共享弦池。`PianoNoteSetup` 是纯起音计算；`PianoMainString` 是主弦状态与合成；`PianoMechanicalTransients` 由 Voice 和 pedal owner 分别组合。`AudioEngine` 继续持有 Room、Master 和层路由。总线只在 Panic / `allNotesOff(0,false)` / CC120 清空且无其他活动声部、采样率重准备和 rebuild 时硬 reset；单声部 stopNote 不 reset。以上是当前架构，R5/R7/R0 基线与 Phase 43-1 不能混写。
   - **实时契约与性能认证边界**：递归/预计算保留产品自有路径零堆分配、零锁、零库函数三角。当前默认 16 复音，固定 24 槽位池，可热切换 12/16/20/24（24 仅 opt-in）；历史 8 复音 CPU ≤0.7% 的长期目标与实测分别登记，不将 Debug callback 时长比冒充数值认证；第三方 VST3 框架限制仍单列。直接声音/生命周期证据见 [R0–R11 结构整理归档](../archive/r0-r11-physical-piano-source-refactor.md)，完整契约见 [内置音源](features/builtin-piano-synthesis.md)。
+- **`source/Audio/PianoSpatialDiffusion.h`（音板 side 扩散，ADR-019）**：
+  - 位于 `PianoWholeBodyBus` 输出端；mid 逐样本不变，只把 mid 的 7.3/13.1/19.7 ms 去相关拷贝按 `0.60/-0.40/0.25` 混合后以 `0.45` 增益注入 side，恢复同相起振后丢失的立体声宽度；
+  - 固定 4096 采样缓冲，无分配、无锁、无库函数三角；`spreadGain=0` 精确直通，reset 清空延迟历史；这是音板模态空间分布的工程代理，不是逐模态辐射测量。
 - **`source/Audio/PerspectiveProcessor.h`（空间声像视角处理器，Phase 31-A）**：
   - 纯数学立体声声像变换器，提供演奏者视角（Player，低音在左高音在右近场宽阔）与听众视角（Audience，声像镜像反转与中距声场凝聚）；
   - 负责双声道视角变换；mono 消费者对处理后左右声道取均值，不将声压均值宣称为任意相位下的功率守恒。
@@ -186,8 +189,9 @@ source/
 - **`source/Plugin/PluginHost.h/.cpp`**：
   - 管理 JUCE `AudioPluginFormatManager`，注册 VST3 格式；
   - 维护 `juce::KnownPluginList`，支持 XML 格式导入导出与启动缓存恢复；
-  - 插件异步分片扫描（Chunked Scan Session），实时进度与失败文件追踪；
-  - 崩溃安全扫描持久化（Phase 34-E）：增量持久化回调 `ScanIncrementalCallback`、dead-man's pedal 崩溃点识别与黑名单推迟；
+  - 插件异步分片扫描（Chunked Scan Session），实时进度与失败文件追踪；首次启动由 `AsyncUpdater` 会话推进，不阻塞主窗口构造，扫描面板刷新节流 100 ms、增量 XML 落盘节流 250 ms，完成时提交最终结果；
+  - 扫描摘要报告失败数与黑名单数量（含重试提示）；控制器析构仍保存最新列表，避免被节流跳过的扫描结果随退出丢失；
+  - 崩溃安全扫描持久化（Phase 34-E）：增量持久化回调 `ScanIncrementalCallback`、dead-man's pedal 崩溃点识别与黑名单推迟；dead-man's pedal 目录不可用时回退临时目录并记录原因；
   - 按 `PluginDescription` identifier 创建/恢复实例，显示名只展示；单文件重复探测仍返回 description 并更新 metadata，不把 `KnownPluginList::addType()` 返回 false 当成无类型。
 - **`source/Plugin/PluginOperationController.h/.cpp`**：
   - 编排插件扫描、加载/卸载、Editor 窗口及启动恢复；包括增量重扫在内的实例变更先关 Editor、停 callback，再操作宿主。设备重启后发布最新只读 UI 状态。
@@ -199,12 +203,12 @@ source/
 ### 3.6 Recording & Export（录制、回放与导出）
 
 - **`source/Recording/RecordingEngine.h/.cpp`**：
-  - 实时音频线程无锁采集（`recordMidiBufferBlock`），预分配事件队列（容量溢出计数防护）；
+  - 实时音频线程无锁采集（`recordMidiBufferBlock`），预分配事件队列（容量溢出计数防护），预留容量按 `kMaxPerformanceEvents` 限幅并为释放事件保留尾部空间；回放拒绝超出 `kMaxRecordedTakeEvents` 或解码字节预算的 Take；
   - `sampleRate` + `lengthSamples` + `events` 组成的 `RecordingTake` 数据结构；
   - 播放状态机管理：0.5x–2.0x 变速、Seek 与 Stop 经有界原子邮箱发布，由 `AudioEngine` 的单一块入口调用 `applyPendingTransportCommands()`；纯变速保留下一未渲染事件游标，避免缩放取整重播旧 NoteOn。
   - 回放 NoteOn 以预分配 FIFO 保存最终输出身份；Off 匹配原身份并按最终输出持有数释放，映射变化与设备 prepare 不清空同代身份。录制在暂停/停止的停机边界终结已录身份/踏板，实际最终松键在其采样点闭合重叠起音。
   - **预设永久身份与参数执行**：Take 内嵌 RecordedPreset，事件以 Take-local 槽位引用 UUID/声学/层快照；按采样偏移执行，同采样预设先于音符。UI 合并更新视图，不依赖目录或回写音频参数，不重新变换已保存音符。
-  - `AbLoopEngine` 保存 Take-relative A/B；Seek/回跳先清音再恢复 program、bank、CC 与 pitch 状态，不重发历史 NoteOn。播放/暂停游标与固定录制 Take 域在设备 prepare 时重基准；实时长度包含最后事件，音频交付边界收尾后才通知 UI。
+  - `AbLoopEngine` 保存 Take-relative A/B；每 2048 个事件保留通道状态检查点，Seek/回跳先发 16 通道 CC64/66/67 Off、CC120、CC123 与 CC121 复位，再只恢复与复位默认值不同的 program/bank/CC/pitch 状态（含显式 CC7/10/11=0），不重发历史 NoteOn；暂停 Seek 恢复优先使用空闲目标。播放/暂停游标与固定录制 Take 域在设备 prepare 时重基准；实时长度包含最后事件，音频交付边界收尾后才通知 UI。
   - 结构提交前验证采样率、非负有序事件与最坏支持倍率的整数范围，保留现有合成时间域；文件的物理采样率准入与通用数值安全检查分开。
 - **`source/Recording/RecordingSessionController.h/.cpp`**：
   - 会话控制器：统一调度录制、回放、`.devpiano` 文件保存/打开、MIDI 导入与 WAV 导出流程。
@@ -214,7 +218,7 @@ source/
 - **`source/Recording/TimelineValidation.h`**：
   - 分离文件支持采样率与通用时间域数值安全，复用有界整数转换、缩放、加法及最坏倍率长度检查；不依赖 UI 或插件适配器。
 - **`source/Recording/PerformanceFile.h/.cpp`**：
-  - `.devpiano` 仅当前 v4 JSON + JUCE 长度前缀二进制编码 + 内嵌快照表，MIDI 是最终发声身份。演奏和独立元数据读取共用精确整数版本准入，32 MiB 文件预算、1 MiB 单帧预算及完整读取/帧形状/数值准入后稳定规范化时间线，保存经 `juce::TemporaryFile` 事务替换；不猜测或迁移历史事件语义。
+  - `.devpiano` 仅当前 v4 JSON + JUCE 长度前缀二进制编码 + 内嵌快照表，MIDI 是最终发声身份。演奏和独立元数据读取共用精确整数版本准入，32 MiB 文件预算、1 MiB 单帧预算、1024 内嵌预设、16 MiB 回放 MIDI 容量与 4 MiB 解码 MIDI 字节预算，及完整读取/帧形状/数值准入后稳定规范化时间线；打开文件只读取解析一次并产出同一快照的 Take 与元数据，保存经 `juce::TemporaryFile` 事务替换；不猜测或迁移历史事件语义。
   - 会话通过 `RecordingSession` 将 Take、元数据与原生文件绑定整体提交；新录制/MIDI 导入解除旧绑定，成功 Save As 重新绑定，generation 阻止跨 Take 的延迟信息/文件结果。
 - **`source/Recording/MidiFileImporter.h/.cpp`**：
   - 标准 MIDI 文件解析与统一导入：委托 `MidiTrackMergeEngine` 将 Type 0/1 各音轨的 MIDI 播放事件合并为单一 `RecordingTake` 时间线，支持通道映射并提取全局元数据；不提供选轨模式。
@@ -253,6 +257,7 @@ source/
 - **`source/Settings/SettingsStore.h/.cpp`**：
   - 基于 `juce::ApplicationProperties` 与 XML 的设置存取。
   - 成功同步 `save()` 撤销此 store 较旧的待写快照；失败同步保存保留原待写任务，后续 `scheduleSave()` 仍可提交。timer 将 payload 移入局部所有权后保存，避免保存时清理自身 optional。插件恢复只读取 `lastPluginIdentifier`，不从旧名称或 XML 缓存推导身份；缓存与当前标识分别持久化。
+  - 窗口尺寸变化经独立防抖定时器只写两个尺寸字段，不复制整个设置模型或插件 XML；加载时忽略非有限或越界的采样率/缓冲大小并保留模型默认，通道移调统一限幅至 -48..48。
 - **`source/Settings/SettingsWindowManager.h/.cpp`**：
   - 管理独立设置窗口的生命周期、保存、dirty 标记与关闭。
 - **`source/Settings/AppStateBuilder.h/.cpp`**：
@@ -281,7 +286,7 @@ source/
   - FlexBox 与 CSS Grid 基础几何排版计算引擎、BoxModel、动态样式表与动画缓动内核；Phase 39.5 专项维护后按职责组织为 `values/`（标识符、Property/Object、转换器与过渡基础工具）、`geometry/`（Length、BoxModel、方向、圆角、Bezier 与插值）、`style/`（样式表、选择器、交互状态、Fill/Gradient 与背景绘制）、`layout/`（解释器、GuiItem、组件工厂、容器与保留控件）四个维护分组，`jive_core.h` 等聚合头保留在 core 根。
   - 日常业务仍只经 `ViewHost` 使用声明式 UI；core 内部实现只在 ADR-014 定义的明确专项维护中修改，不因日常功能开发直接触碰解释器、`GuiItem` 或布局缓存内部状态。
 - **`source/UI/`（高性能原生组件及交互）**：
-  - **`source/UI/CustomKeyboard.h/.cpp`**：88 键虚拟钢琴键盘，直接消费 `QwertyViewModel::pianoKeys`。绑定标签与配置输入索引独立保存于投影，几何重建重新消费它们；实际发音通道仅更新着色，不反向改变鼠标路由。支持 Classic / Channel / Velocity / Harmony 着色、DoReMi / FixedDo / NoteName 标注，局部脏矩形剪裁，经 `KeyboardViewport` 注入声明式布局。
+  - **`source/UI/CustomKeyboard.h/.cpp`**：88 键虚拟钢琴键盘，直接消费 `QwertyViewModel::pianoKeys`。绑定标签与配置输入索引独立保存于投影，几何重建重新消费它们；标签按可用高度逐行堆叠，超出容量以独立 `+N` 行报告折叠数。实际发音通道仅更新着色，不反向改变鼠标路由。支持 Classic / Channel / Velocity / Harmony 着色、DoReMi / FixedDo / NoteName 标注，局部脏矩形剪裁，经 `KeyboardViewport` 注入声明式布局。
   - **`source/UI/QwertyComponent.h/.cpp`**：5 行 ANSI 物理键盘映射看板，消费 `QwertyViewModel` 并呈现 12-TET 色彩与和弦 HUD；卡片标题另有 `qwerty-chord-badge` 标签。
   - **`source/UI/native/AdsrCurveComponent.h/.cpp`**：实时交互式 ADSR 包络曲线组件。
   - **`source/UI/native/TimelineBar.h/.cpp`**：Take-relative 播放时间/总时长、点击/拖动 Seek、A/B 标记和清除循环。

@@ -107,10 +107,11 @@ flowchart LR
 ./scripts/dev.sh win-build                  # Windows Debug 构建（内置同步）
 ./scripts/dev.sh win-test                   # Windows Debug CTest
 ./scripts/dev.sh tidy --all                 # 全量 clang-tidy（迭代边界）
+./scripts/dev.sh clang-check                # Clang -Werror 静态告警门禁（ADR-018）
 ./scripts/dev.sh package                    # 发布打包（Windows x64 zip + SHA256）
 ```
 
-迭代收口依次通过 `format --check`、`win-test` 与 `win-build`。详细命令与排障见 [开发指南](docs/guides/development.md) 与 [混合工作流](docs/guides/wsl-windows-msvc-workflow.md)。
+迭代收口依次通过 `format --check`、`clang-check`、`win-test` 与 `win-build`；静态告警门禁按 ADR-018 覆盖 Clang `-Werror`。详细命令与排障见 [开发指南](docs/guides/development.md) 与 [混合工作流](docs/guides/wsl-windows-msvc-workflow.md)。
 
 ## 构建产物
 

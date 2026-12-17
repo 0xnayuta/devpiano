@@ -361,7 +361,8 @@ void setWholeBodyTuning(Temperament temperament, double referencePitchA4, bool s
 
 | 测试套件 / 物理用例 | 验证物理机理与断言指标 | 状态 |
 |---|---|:---:|
-| **PianoSynthVoiceTest** | 实际泛音/音色/双阶段衰减、45-1 同音重击复用/相位保留、45-3 力度两段衰减、45-2 每弦相位实验映射、接触释放音频反例、生成分量振幅与同音频率中心、三力度锚点插值/非法配置/单一硬度路径及滚降差异、8 kHz 音板湿路径木质频带、44-3 木质三模态的键位/时长、纵波独立输出与 100–108 残余失谐边界、完整 mono 下混及既有生命周期；不固定参数锚点声明值 | [x] 已通过（整体音色由用户人工验收） |
+| **PianoSynthVoiceTest / PianoSynthVoiceAcousticsTest** | 实际泛音/音色/双阶段衰减、45-1 同音重击复用/相位保留、45-3 力度两段衰减、45-2 每弦相位实验映射、接触释放音频反例、生成分量振幅与同音频率中心、三力度锚点插值/非法配置/单一硬度路径及滚降差异、8 kHz 音板湿路径木质频带、44-3 木质三模态的键位/时长、纵波独立输出与 100–108 残余失谐边界、完整 mono 下混及既有生命周期；不固定参数锚点声明值 | [x] 已通过（整体音色由用户人工验收） |
+| **PianoSpatialDiffusionTest** | mid 逐样本不变、居中信号产生去相关 side、`spreadGain=0` 精确直通、reset 清空延迟历史、整琴总线 side 能量上升且 mid 能量保持 ±2% | [x] 已通过 |
 | **PianoTuningAndDuplexTest** | 实际 A4 中心峰、保留/剪枝边界的生产频谱、Duplex 尾音与分段不变性、原通道所有权、mono 尾音及低率越界旁路；默认整音下 C4 上方分音平衡与 95/96 三力度连续性 | [x] 已通过 |
 | **PianoSnapshotWavParityTest** | 非零混响、同采样快照/NoteOn、原身份释放及 mono 琴盖/视角/Room 的实时/内置 WAV 对照；误差限于 16-bit 量化 | [x] 已通过 |
 | **PianoWholeBodyBusTest** | 共享交感池跨音符开放弦激励、声部结束不截断音板/琴盖/视角尾音 | [x] 已通过 |

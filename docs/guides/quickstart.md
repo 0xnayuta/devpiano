@@ -233,6 +233,10 @@ source ~/.bashrc
 ./scripts/dev.sh tidy --all           # 迭代边界全量门禁
 ./scripts/dev.sh tidy --clear-cache   # 清除本地结果缓存
 
+# ── Clang 静态告警门禁（ADR-018）──
+./scripts/dev.sh clang-check          # 重放编译数据库，以 -Werror 检查全部项目翻译单元
+# 执行前先 ./scripts/dev.sh wsl-build --configure-only 刷新 compile_commands.json
+
 # ── 编译耗时剖析（Clang -ftime-trace）──
 ./scripts/dev.sh time-trace                   # 增量分析最新构建热点
 ./scripts/dev.sh time-trace --clean           # 清理 build-wsl-clang/CMakeFiles 后全量剖析

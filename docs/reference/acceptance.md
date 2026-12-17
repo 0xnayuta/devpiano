@@ -24,7 +24,7 @@ AUDIT-004 的消费者标准见下方复审入口；AUDIT-005 修复阶段的当
 | 声学状态与整音 | 41/70/98 三锚点的硬度/响度/滚降增量在同一 Piano 核心执行；出厂与缺省为中性零偏移，显式合法配置保留，非法配置拒绝；设置、普通预设、Take 与实时/离线声音一致，不留旧整音迁移链 | 当前字段见 [预设分册](features/performance-presets.md) 与 [原生文件分册](features/performance-persistence.md)，历史消费者见 [Task 39-4](../archive/phase39-acoustic-baseline-and-voicing-calibration.md#task-39-4状态预设与真实渲染闭环)；不把字段往返当声音证明 |
 | 声学参数与复音预算 | 16 个声学参数的 id、默认值、范围、序列化键、locale 键与显示缩放由单一 descriptor 表定义，设置、预设、Take、实时/离线导出共用；复音预算只接受 12/16/20/24，缺失或非法回退 16，24 仅 opt-in | 契约测试 `PianoAcousticParameterDescriptorTest`、`SettingsLayoutModelTest` 与 `PianoVoiceCount` 限幅；不把 UI 控件存在当作音色、CPU 或厂商插件认证 |
 | UI 与诊断 | 双看板同一投影，输入身份不受输出反馈污染；静音最高优先，Notes 确认/取消正确；日志会话有界并报告故障，MIDI raw 力度准确 | Phase F/G/H 实际窗口、音频捕获、文件及像素 |
-| 工程门禁 | Windows Debug app/tests 构建、默认 CTest、格式、迭代边界全量 tidy；确认 Chord/lifecycle 实际执行、用户目录无副作用、fixture 不依赖可选 NRVO | Phase G/H 的实际命令/receipt；不重写旧默认缓存失败为已消失 |
+| 工程门禁 | Windows Debug app/tests 构建、默认 CTest、格式、Clang `-Werror`（`clang-check`）、迭代边界全量 tidy；确认 Chord/lifecycle 实际执行、用户目录无副作用、fixture 不依赖可选 NRVO | Phase G/H 的实际命令/receipt；不重写旧默认缓存失败为已消失 |
 
 **实机补验必须独立记录**：按原报告 §4.5，在复制数据/可丢弃会话上执行目标厂商 VST3、辅助窗口失焦/IME、密集声卡回放及物理热插拔。未执行的项保持未验证；不能由默认测试或自建 native VST3 通过替代，也不能据此宣布整体平台验收完成。8 复音单核 CPU $\le 0.7\%$ 保持物理 SLA，本轮文档/文件验收不构成新性能测量。
 

@@ -86,7 +86,7 @@
 - **历史反证**：单声道（1 通道）音频输出或离线导出时，发声引擎与离线渲染曾直接丢弃右声道或绕过空间混响，导致单声道输出丢失右声道琴板辐射、立体声视角与房间混响湿声（Room Wet）。
 - **当前修复**：`PianoSynthVoice` 对琴盖/视角处理后的左右声道取 `0.5 * (L + R)`；引擎和两个 WAV 路径保留立体声乐器混音经过共享 Room 后再下混。实时随后混入节拍器并施加 Master，离线 Master 在线性下混前施加，limiter 均位于下混之后。与最终 stereo 均值的逐采样对照限于非限幅音量，并按浮点/WAV 量化容差核验，不承诺任意音量逐比特等价。
 - **回归线索**：单声道音频设备实时播放、单声道内置 WAV 导出、单声道插件离线分层渲染；开启/关闭琴盖、演奏者/听众视角切换以及房间混响干湿比变化时，单声道必须包含完整的立体声空间与混响成分，不得静音或发生单通道硬截断。
-- **关联**：`PianoSynthVoice.h`、`AudioEngine.cpp`、`WavFileExporter.cpp`、`PluginOfflineRenderer.cpp`，`PianoSynthVoiceTest.cpp`（`testVoiceMonoDownmix`）、`RoomReverbEngineTest.cpp`（`testMonoKeepsStereoRoomWet`）。
+- **关联**：`PianoSynthVoice.h`、`AudioEngine.cpp`、`WavFileExporter.cpp`、`PluginOfflineRenderer.cpp`，`PianoSynthVoiceAcousticsTest.cpp`（`testVoiceMonoDownmix`）、`RoomReverbEngineTest.cpp`（`testMonoKeepsStereoRoomWet`）。
 
 ### 已映射录制输入的重复移调（当前最终身份契约）
 
@@ -123,6 +123,13 @@
 - **修复**：播放 FIFO 锁定最终身份，物理同音最后持有者释放；暂停/停止捕获补齐已录音符和踏板，保留显式 MIDI 配对；末尾事件在音频路径交付，设备切率保持 Take 时间域；Seek/回跳先恢复通道状态，完整预备拍在音频下拍开始；柔音由实时/离线乐器拥有者按通道继承。
 - **回归线索**：On/Off 之间改 enabled/offset/mask；Q/K、矩阵合并与交错松键；暂停中新演奏与踏板释放；最后 Off 等于 Take 长度；48k↔44.1k、2x、暂停恢复；16 通道 bank/program/CC64/pitch；UI 不轮询就立即 Stop/Play；踏板先于和弦、偷声部与连续 CC67。
 - **证据与边界**：AUDIT-004 Phase D 的 Windows Debug 默认门禁、真实音频/MIDI/WAV、原生 VST3 与实际控制器/窗口证据见 [Phase D 实施记录](../archive/audit-004-code-quality-fix-phases.md#phase-d-实施记录与直接验证2026-10-04)。设备切率使用生产 release/prepare 的安全 CPU 消费者；不外推声卡热插拔或所有厂商插件。本项只记录 Phase D，后续实时契约和双看板边界分别见 Phase E/F 实施记录。
+
+### Seek 显式零控制器与录制容量准入
+
+- **历史反证**：Seek 恢复只重发非零控制器，显式 CC7/CC10/CC11=0 被 Reset All Controllers 覆盖；回放与文件准入仍按常规事件预算，录制器预留的释放事件容量被误拒；暂停后 Seek 恢复可能被旧暂停游标拉回。
+- **当前修复**：Seek 先发 CC64/66/67 Off、CC120、CC123 与 CC121 复位，再按 2048 事件检查点只恢复与复位默认值不同的记录值（含显式 CC7/CC10/CC11=0）；回放与原生文件按 `kMaxRecordedTakeEvents` 准入，MIDI 导入保持 `kMaxPerformanceEvents`；暂停 Seek 恢复优先使用空闲目标。
+- **回归线索**：暂停后 Seek 的起奏位置；CC7/CC10=0 在 Seek 后是否仍为 0；超过 100000 且低于 200048 事件的录制 Take 能否回放与加载。
+- **关联**：`RecordingEngine.cpp`（`restorePlaybackChannelState`）、`RecordingLimits.h`、`RecordingEngineTest.cpp`、`PerformanceFileTest.cpp`。
 
 ### 插件/DSP/Transport 所有权与协作导出
 
@@ -314,7 +321,7 @@
 - **根因**：原子状态数据在释放时 Bit 7（Active 标志）被清零，但低 7 位保留上次起音力度。消费侧基于 `velocity > 0.0f` 进行起音判定，导致先触发 `noteOn` 再触发 `noteOff`。
 - **修复**：严格基于 Bit 7 (`(value & 0x80) != 0`) 门禁起音分支，Inactive 状态仅分发 `noteOff`。
 - **回归线索**：UI 键盘监听器在按键释放时收到虚假起音事件流；监听事件序列出现多余的 `handleNoteOn`。
-- **关联**：`AudioEngine.cpp`，`AudioEngineTest.cpp`（`AudioEnginePlaybackTransposeTest`）。
+- **关联**：`AudioEngine.cpp`，`AudioEngineFinalIdentityTest.cpp`。
 
 ### JiveModalDialog 标题栏关闭取消回调失效防护 (AUDIT-004-FIX-03)
 
@@ -377,4 +384,4 @@ Windows MSVC 侧 CMake 缓存未追踪源文件变更可能导致旧目标文件
 > 修复后 `devpiano_tests` 全量测试通过，零失败。
 >
 > - **回归线索**：JIVE 文本组件离屏渲染无像素（`light=0`）；`fc-match system-ui` 返回 `.ttc` 路径
-> - **关联**：`source/tests/StyleCatalogTest.cpp`（`JiveRenderTest`），`juce_Fonts_freetype.cpp`（`scanFontPaths` / `matchTypeface`）；新装其他 Linux 发行版若 `system-ui` 被映射到 `.ttc` 字体，同样需要此修复
+> - **关联**：`source/tests/JiveBehaviorTest.cpp`（`JiveRenderTest`），`juce_Fonts_freetype.cpp`（`scanFontPaths` / `matchTypeface`）；新装其他 Linux 发行版若 `system-ui` 被映射到 `.ttc` 字体，同样需要此修复

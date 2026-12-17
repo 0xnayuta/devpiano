@@ -107,10 +107,11 @@ Target setup: **WSL primary working tree + Windows mirror tree + CMake + Ninja +
 ./scripts/dev.sh win-build                  # Windows Debug build (syncs the mirror)
 ./scripts/dev.sh win-test                   # Windows Debug CTest
 ./scripts/dev.sh tidy --all                 # Full clang-tidy (iteration boundary)
+./scripts/dev.sh clang-check                # Clang -Werror static warning gate (ADR-018)
 ./scripts/dev.sh package                    # Release packaging (Windows x64 zip + SHA256)
 ```
 
-Close an iteration by passing `format --check`, `win-test`, and `win-build` in order. For the full command set and troubleshooting see the [development guide](docs/guides/development.md) and the [hybrid workflow](docs/guides/wsl-windows-msvc-workflow.md).
+Close an iteration by passing `format --check`, `clang-check`, `win-test`, and `win-build` in order; the static warning gate enforces Clang `-Werror` under ADR-018. For the full command set and troubleshooting see the [development guide](docs/guides/development.md) and the [hybrid workflow](docs/guides/wsl-windows-msvc-workflow.md).
 
 ## Build Artifacts
 

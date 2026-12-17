@@ -56,7 +56,7 @@ RecordingSession::commitImportedMidi() 成功后由控制器 startPlaybackAfterT
 - **全音轨合并与同采样事件优先级**：Type 0/1 文件各音轨中的 MIDI 播放事件按时间顺序合并为单一 Take。当多个事件时间戳相同时，采用稳定排序（`std::ranges::stable_sort`），严格按 `MidiTrackMergeEngine::getMidiEventPriority` 优先级仲裁：
   `Program Change (1) -> Controller / Pitch Bend (2) -> Note Off / 零力度 Note On (3) -> Note On (4) -> Others (5)`
   确保同一采样点的音色与控制状态先就绪，旧音符先释放，新音符再起音，杜绝同采样重起音时的音色错位与发音悬挂；
-- **智能通道分配**：支持 `passThrough`（原样保留通道）、`autoAssignIfSingleChannel`（单通道多轨自动分配 1-16 通道）与 `forceTrackToChannel`；
+- **智能通道分配**：支持 `passThrough`（原样保留通道）、`autoAssignIfSingleChannel`（单通道多轨自动分配 1-16 通道）与 `forceTrackToChannel`；自动分配只重映射含 Note 的轨道，仅含控制器或元数据的轨道保持原通道；
 - **全轨 Tempos 与全局元数据提取**：`extractGlobalMetadata()` 循环遍历**所有音轨**中的 Meta 事件，提取全部 Set Tempo 事件（`0x51`）并转换为 `MidiTempoEvent`（包含采样点、秒数与 BPM），按时间戳排序建立全局 `tempoMap`。同时计算出初始 BPM（`initialBpm`）、`minBpm` 与 `maxBpm`，并提取首个有效拍号（`0x58`）与调号（`0x59`）；导入路径不提供选轨模式；
 - **健壮性容错**：若文件所有轨道均无 Note 事件，安全返回空结果并向 Logger 输出警告，程序不崩溃且保留原 Take。
 
@@ -99,7 +99,7 @@ RecordingSession::commitImportedMidi() 成功后由控制器 startPlaybackAfterT
 ### 3.6 尾部残留字节容错
 
 `MidiFileImporter` 在将数据交给 JUCE 解析前实施严格的结构预检：
-- **文件容量与内存预算**：MIDI 文件大小上限为 **32 MiB**（`kMaxMidiFileSizeBytes`），单个 MIDI 帧原始数据上限为 **1 MiB**；
+- **文件容量与内存预算**：MIDI 文件大小上限为 **32 MiB**（`kMaxMidiFileSizeBytes`），单个 MIDI 帧原始数据上限为 **1 MiB**，合并事件总数上限为 **100000**（`kMaxPerformanceEvents`）；超出预算拒绝整次导入并保留原 Take；
 - **声明音轨严格准入**：严格按照 `MThd` 头中声明的 `numTracks` 条轨道逐一读取并验证完整 `MTrk` 块。若文件在读满全部声明轨道前提前遇到 EOF，或 chunk 声明长度超出文件剩余字节，**直接拒绝整次导入并保留原 Take**，绝不因“已有部分音轨含音符”而宽容接收残缺文件；
 - **尾部残留字节与 CRLF 兼容**：仅当**全部声明的轨道和 chunk 均已完整且合法解析**后，若文件末尾存在额外后缀字节（例如制作工具残留的 `0x0D 0x0A` CRLF），系统发出警告并予以安全宽容；
 - **扩展块处理**：完整文件中若包含非 `MTrk` 扩展块（如 RIFF 扩展信息或其他元数据 chunk），扩展块不抵充声明的音轨数；系统在校验完整结构后自动剔除扩展块，将纯净的 MThd + MTrk 轨道流提交至 JUCE 解析；

@@ -20,15 +20,16 @@
 - [`guides/wsl-windows-msvc-workflow.md`](guides/wsl-windows-msvc-workflow.md)：WSL 主工作树 + Windows 镜像树 + MSVC 验证工作流详解。
 - [`guides/development.md`](guides/development.md)：日常开发、构建与协作指引。
 - [`roadmap/current-iteration.md`](roadmap/current-iteration.md)：当前候选阶段、恢复条件与直接验收入口；历史任务已迁入 archive。
-- [`decisions/README.md`](decisions/README.md)：架构决策记录索引，含 [ADR-015 消息模板](decisions/ADR-015-localized-message-templates-and-punctuation.md)、[ADR-016 纯内存 Headless-Safe UI 测试模式](decisions/ADR-016-headless-safe-pure-in-memory-ui-testing-pattern.md)、[ADR-017 声学参数 descriptor 表](decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md) 与 [ADR-018 双平台零警告策略](decisions/ADR-018-dual-platform-zero-warning-policy.md)。
+- [`decisions/README.md`](decisions/README.md)：架构决策记录索引，含 [ADR-015 消息模板](decisions/ADR-015-localized-message-templates-and-punctuation.md)、[ADR-016 纯内存 Headless-Safe UI 测试模式](decisions/ADR-016-headless-safe-pure-in-memory-ui-testing-pattern.md)、[ADR-017 声学参数 descriptor 表](decisions/ADR-017-piano-acoustic-parameter-descriptor-table.md)、[ADR-018 双平台零警告策略](decisions/ADR-018-dual-platform-zero-warning-policy.md) 与 [ADR-019 钢琴空间扩散层](decisions/ADR-019-piano-spatial-diffusion-layer.md)。
 - [`guides/troubleshooting.md`](guides/troubleshooting.md)：WSL / Windows 镜像构建常见问题排查。
 - [`guides/windows-mcp-omp.md`](guides/windows-mcp-omp.md)：Windows 原生 GUI 自动化（windows-mcp × OMP）的接入架构、审批矩阵、cwd 约束、失败处理与升级回滚。
 - [`guides/release-workflow.md`](guides/release-workflow.md)：Windows/Linux 正式 release、tag 与双平台打包 checklist。
 
-**工程三闸门基线**：
+**工程三闸门与静态告警基线**：
 - **格式化**：`.clang-format`（WebKit 规范），`./scripts/dev.sh format --check`
 - **单元测试**：`./scripts/dev.sh win-test` 在 Windows 镜像树配置 `BUILD_TESTS=ON`、构建 `devpiano_tests` 并运行 CTest；Linux CI 使用 `./scripts/dev.sh test`，本地 WSL 主树不运行该脚本
 - **构建验证**：WSL 配置 `wsl-build --configure-only` + Windows 验证 `./scripts/dev.sh win-build`
+- **静态告警**：`./scripts/dev.sh clang-check` 按 ADR-018 以 Clang `-Werror` 检查编译数据库中的全部项目翻译单元；执行前刷新 `build-wsl-clang/compile_commands.json`
 
 ---
 

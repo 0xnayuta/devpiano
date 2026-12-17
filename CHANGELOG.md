@@ -10,11 +10,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Piano Soundboard Spatial Diffusion** — add a side-only diffusion stage after the whole-body bus. It keeps the mid channel unchanged and injects a short-delay decorrelated copy of mid into side (7.3/13.1/19.7 ms taps, gain 0.45), restoring stereo width that was lost when same-partial strings were aligned in phase. The 21-anchor probe moves side/mid from -11.5 to -6.8 dB, L/R correlation from 0.985 to 0.801, 8–16 kHz side/mid from -15.6 to -6.6 dB, with +0.85 dB mean peak and no mid/LUFS change.
 
+- **Faster Playback State Restore** — keep per-channel controller checkpoints every 2048 events and scan only the tail after a seek or loop wrap, so recovery resets untouched channels once instead of emitting the previous full 16-channel controller burst.
+
+- **Debounced Preset Autosave** — coalesce rapid group switches into one deferred preset write after 250 ms instead of saving and scanning the preset directory on every step; a SafePointer and serial guard drop callbacks from teardown or a newer switch.
+
+- **Asynchronous First-Start Scan** — begin the first-start VST3 scan from an `AsyncUpdater` session instead of blocking the MainWindow constructor, refresh the scanning panel at most every 100 ms, persist incremental results at most every 250 ms, and commit the final list when the scan completes.
+
 - **Default UI Language** — first launch now starts in Simplified Chinese (`zh-CN`). The setting remains switchable at runtime, and previously stored language codes keep their values; no migration is performed.
 
 - **Default Keyboard Partition** — first launch now uses `mainAndNumpad` partition mode, so the numeric keypad is playable while NumLock is on and the QWERTY board shows the numpad by default. Main-keyboard pitch and channel routing stay unchanged because the region defaults are identity, and previously stored partition modes keep their values.
 
 ### Fixed
+
+- **Playback Seek and Recording Admission** — a paused seek now resumes at the requested target. Seek recovery sends CC64/66/67 Off, CC120 and CC123 before restoring channel state, then re-emits only values that differ from the CC121 reset defaults, including explicit `CC7`/`CC10`/`CC11` zeros, so a seek matches sequential playback without a full controller burst. Playback and saved files admit the recorder's reserved capacity (`kMaxRecordedTakeEvents`, `2 * 100000 + 48` events), so a take recorded past the regular event budget still replays and reloads; MIDI import keeps the stricter `kMaxPerformanceEvents` budget.
+
+- **Recording and File Budgets** — performance files cap embedded presets (1024), events and decoded MIDI bytes (4 MiB) before reserving, catch allocation failure, and read a file once to produce the take and metadata from the same snapshot. Recording reservations, playback MIDI capacity and oversized takes are clamped or rejected against the shared budgets.
+
+- **Preset Data Admission** — non-finite preset numbers keep safe defaults, missing channel-matrix fields inherit identity and follow-key defaults, and duplicate or invalid bindings reject the preset. A failed preset deletion keeps the active session, duplicate import UUIDs are rejected, and duplicate UUID files are dropped from the cache in deterministic full-path order.
+
+- **MIDI Import Channel Assignment** — `autoAssignIfSingleChannel` remaps only tracks that contain notes, so controller-only tracks keep their original channel.
+
+- **Plugin Scan Reporting and Loading** — scan summaries include the blacklist count and retry guidance, mono-input plugins retry with an output-only or native bus layout, dead-man's pedal directory failures fall back to the temporary directory, the latest scan list is saved on controller teardown, and the bounded plugin delay line grows after `prepareToPlay` reports latency.
+
+- **Settings Persistence** — non-finite or out-of-range sample rates and buffer sizes are ignored while loading, so the model keeps its defaults; channel transpose uses one shared -48..48 range across settings and presets, and window resizing writes only the two size fields under its own debounce.
+
+- **Key Signature Display** — the settings selector and status bar resolve -7..+7 key signatures through the same pitch class, so persisted -6/-7/+7 values no longer display as C.
+
+- **User Preset Names** — preset and layout names supplied by users are shown verbatim instead of passing through `TRANS`, and the status bar shows the cached display name rather than the raw identifier.
+
+- **UI Lifetimes and Repaints** — settings and plugin-editor closes reconcile held keys and pedals from real-time OS state, a queued settings close cannot hide a newer window, modal confirmation is idempotent, `CustomKeyboard` releases a mouse-held note on teardown, and the timeline skips repaints when its snapshot is unchanged.
 
 - **Settings Column Alignment After Language Switch** — reserve the vertical scrollbar width when measuring the settings content. The constructor and `refreshTexts()` previously measured the viewport 8 px apart because the scrollbar appears only after `fitToContent`, shifting the right-aligned controls. A geometry regression now compares the partition combo position before and after `refreshTexts`.
 
@@ -47,7 +71,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Acoustic Probe Benchmark Matrix** — extend `devpiano_tests --acoustic-probe` with `--benchmark-only`, configurable `--benchmark-polyphony` (1–24) and `--benchmark-notes`, `--bass-stress`, `--benchmark-warmup`, `--benchmark-repeats`, `--benchmark-room`, and `--wet`. The benchmark rebuilds the synth per repeat, discards the note-on transient, and excludes WAV I/O and `buffer.clear()`; the optional Room path adds `RoomReverbEngine::processStereo`. Development-only; not in the product package.
 
-- **Phase 46-4 Release Performance Evidence** — on Windows MSVC Release, AMD Ryzen 5 5600X, Ultimate Performance, 48 kHz/512-block, 5 s × 3 repeats × 5 processes: 12/16 voices × mid/bass × Room off/on all keep median p99 ≤ 1.97 ms and max ≤ 5.94 ms against the 10.67 ms period. Room adds about 0.02–0.04 ms p50; 16 voices have ample Release headroom but the product stays at 12 voices. No SoA/SIMD change; the performance line is closed. Evidence: `build-win-msvc-release/acoustic-probe/phase46-4`.
+- **Phase 46-4 Release Performance Evidence** — on Windows MSVC Release, AMD Ryzen 5 5600X, Ultimate Performance, 48 kHz/512-block, 5 s × 3 repeats × 5 processes: 12/16 voices × mid/bass × Room off/on all keep median p99 ≤ 1.97 ms and max ≤ 5.94 ms against the 10.67 ms period. Room adds about 0.02–0.04 ms p50; 16 voices have ample Release headroom, though Phase 46-4 itself kept the then-current 12-voice default, which Phase 48 later raises to 16. No SoA/SIMD change; the performance line is closed. Evidence: `build-win-msvc-release/acoustic-probe/phase46-4`.
 
 - **Piano 8-Line Householder Room FDN** — replace the 4×4 Hadamard room feedback network with an 8-line Householder network (`A = I - (2/N)11^T`) fed by eight pairwise-coprime prime delays at 48 kHz. Early reflection taps, equal-power dry/wet mixing, feedback and damping parameters are unchanged; each sample adds one sum and one multiply for the rank-one correction. The 48 kHz Schroeder T30 is about 1.22/4.36/7.77 s versus the old 4-line 1.15/3.98/6.99 s (roughly +7–11%), user listening A/B on 2026-11-27 found no obvious tail-length or spatial issues; accepted. The 120-case no-Room baseline remains PASS (0.628 dB range, 0.283 dB adjacent, 0.235 true peak); Room tests pass across 44.1/48/96 kHz, an O2 single-stereo-stream microbenchmark is about 64 ns/sample versus 52 ns/sample for four lines, and the Debug no-Room 12-voice probe is 4.90/7.34 ms p50/p99.
 
